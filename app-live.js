@@ -969,11 +969,11 @@
 
     /* ---------------- TEACHER / ADMIN ---------------- */
     if (page === 'teacher' && isTeacher) {
-      let roster = null, board = null, staffList = [], crmHidden = null;
+      let roster = null, board = null, staffList = [], crmHidden = null, inactiveList = [];
       const getRoster = async () => {
         if (roster) return roster;
         const [r, c] = await Promise.all([fn('students'), isLimited ? api('crm') : null]);
-        staffList = r.staff || [];
+        staffList = r.staff || []; inactiveList = r.inactive || [];
         crmHidden = c ? c.hidden || [] : [];
         return (roster = r.students.filter(x => !crmHidden.includes(x.id)));   // a teacher sees their own and unassigned students
       };
@@ -1391,23 +1391,66 @@
         openStudent = null;
         if (location.hash === '#students') rerender('students'); else rendered.students = false;
       }));
+      /* a student or teacher added by hand: no login yet, kept in the CRM (name, phone, level) */
+      const personForm = (kind, P, after) => {
+        const isT = kind === 'teacher', S0 = P ? (roster || []).find(x => x.id === P.id) : null;
+        const p = openDrawer(`${dHead(P ? L('Maʼlumotni oʻzgartirish', 'Изменить данные', 'Edit details') : isT ? L('Oʻqituvchi qoʻshish', 'Добавить преподавателя', 'Add a teacher') : L('Talaba qoʻshish', 'Добавить студента', 'Add a student'), isT ? '' : L('Login keyinroq beriladi', 'Логин можно дать позже', 'They can get a login later'))}
+          <form id="person-form">
+            <label>${L('Ism va familiya', 'Имя и фамилия', 'Name and surname')}<input name="name" maxlength="100" required value="${esc(P ? P.name : '')}"></label>
+            <div class="row2"><label>${L('Telefon', 'Телефон', 'Phone')}<input name="phone" type="tel" maxlength="40" value="${esc(P ? P.phone || '' : '')}"></label>
+            <label>Email (${T('ixtiyoriy', 'необязательно', 'optional')})<input name="email" type="email" maxlength="120" value="${esc(P ? P.email || '' : '')}"></label></div>
+            ${isT ? '' : `<div class="row2"><label>${L('Daraja', 'Уровень', 'Level')}<select name="level"><option value="">—</option>${['b1', 'b2', 'c1'].map(l => `<option value="${l}"${P && P.level === l ? ' selected' : ''}>${l.toUpperCase()}</option>`).join('')}</select></label>
+            <label>${L('Boshlagan sana', 'Дата начала', 'Start date')}<input name="since" type="date" value="${esc(P && P.since ? String(P.since).slice(0, 10) : new Date().toISOString().slice(0, 10))}"></label></div>
+            ${P ? '' : `<label>${L('Oʻqituvchi', 'Преподаватель', 'Teacher')}<select name="teacher"><option value="">${T('— Tanlanmagan', '— Не назначен', '— Not assigned')}</option>${staffList.map(t => `<option value="${esc(t.id)}">${esc(t.name || t.email)}</option>`).join('')}</select></label>`}
+            <label>${L('Izoh (ixtiyoriy)', 'Заметка (необязательно)', 'Note (optional)')}<input name="note" maxlength="500" value="${esc(P ? P.note || '' : '')}"></label>`}
+            <p class="form-msg"></p>
+            <button class="btn btn-p" type="submit">${I('check')}${L('Saqlash', 'Сохранить', 'Save')}</button>
+          </form>`);
+        p.querySelector('form').addEventListener('submit', async e => {
+          e.preventDefault(); const f = e.target, btn = f.querySelector('[type=submit]'); btn.disabled = true;
+          try {
+            const r = await api('person-save', { body: { person: { id: P && P.id, kind, name: f.name.value, phone: f.phone.value, email: f.email.value, ...(isT ? {} : { level: f.level.value, since: f.since.value, note: f.note.value }) } } });
+            const t = f.teacher && f.teacher.value ? staffList.find(x => x.id === f.teacher.value) : null;
+            if (t) await api('assign', { body: { student: r.person.id, teacher: { id: t.id, name: t.name || t.email } } });
+            roster = null; board = null; crmCache = {}; closeDrawer();
+            toast(P ? L('Saqlandi.', 'Сохранено.', 'Saved.') : isT ? L('Oʻqituvchi qoʻshildi.', 'Преподаватель добавлен.', 'Teacher added.') : L('Talaba qoʻshildi.', 'Студент добавлен.', 'Student added.'));
+            after && after(r.person);
+          } catch (err) { btn.disabled = false; const m = p.querySelector('.form-msg'); m.innerHTML = errMsg(err); m.className = 'form-msg err'; }
+        });
+      };
+      const setActive = async (P, active) => {
+        const r = await api('person-save', { body: { person: { ...P, kind: P.kind || 'student', active } } });
+        roster = null; board = null; crmCache = {};
+        toast(active ? L('Talaba yana faol.', 'Студент снова активен.', 'Student is active again.') : L('Talaba nofaol qilindi.', 'Студент стал неактивным.', 'Student made inactive.'));
+        return r.person;
+      };
+
       RENDER.students = async v => {
         v.innerHTML = loading;
         let r; try { r = await getRoster(); } catch (e) { v.innerHTML = failed(e); return; }
         if (openStudent && r.some(s => s.id === openStudent)) return studentPage(v, r.find(s => s.id === openStudent));
-        if (!r.length) { v.innerHTML = `<div class="card"><h3>${L('Hozircha talabalar yoʻq', 'Пока нет студентов', 'No students yet')}</h3><p class="muted" style="margin-top:8px">${L('Talabalarni Netlify’da taklif qiling va ularga “student” hamda darajasini (b1, b2 yoki c1) bering.', 'Пригласите студентов в Netlify и дайте им роль «student» и уровень (b1, b2 или c1).', 'Invite students in Netlify and give them the “student” role and a level (b1, b2 or c1).')}</p></div>`; return; }
+        const addBtns = isMoney ? `<div class="btn-row"><button type="button" class="btn btn-p btn-sm" data-add-person="student">${I('plus')}${L('Talaba qoʻshish', 'Добавить студента', 'Add a student')}</button><button type="button" class="btn btn-s btn-sm" data-add-person="teacher">${I('plus')}${L('Oʻqituvchi qoʻshish', 'Добавить преподавателя', 'Add a teacher')}</button></div>` : '';
+        const bindAdd = () => v.querySelectorAll('[data-add-person]').forEach(b => b.addEventListener('click', () => personForm(b.dataset.addPerson, null, () => RENDER.students(v))));
+        if (!r.length) { v.innerHTML = `${addBtns ? `<div class="toolbar">${addBtns}</div>` : ''}<div class="card"><h3>${L('Hozircha talabalar yoʻq', 'Пока нет студентов', 'No students yet')}</h3><p class="muted" style="margin-top:8px">${isMoney ? L('“Talaba qoʻshish” tugmasini bosing yoki Netlify’da taklif qiling.', 'Нажмите «Добавить студента» или пригласите их в Netlify.', 'Press “Add a student”, or invite them in Netlify.') : L('Sizga hali talaba biriktirilmagan.', 'Вам ещё не назначены студенты.', 'No students are assigned to you yet.')}</p></div>`; bindAdd(); return; }
         let q = '', lv = 'all';
-        const rows = () => r.filter(s => (lv === 'all' || s.level === lv) && ((s.name + ' ' + s.email).toLowerCase().includes(q))).map(s => `<tr class="click" data-open="${esc(s.id)}" tabindex="0">
-          <td><div class="person"><span class="avatar sm">${esc(initials(s.name || s.email))}</span><div><b>${esc(s.name || '—')}</b><span>${esc(s.email)}</span></div></div></td>
+        const rows = () => r.filter(s => (lv === 'all' || s.level === lv) && ((s.name + ' ' + s.email + ' ' + (s.phone || '')).toLowerCase().includes(q))).map(s => `<tr class="click" data-open="${esc(s.id)}" tabindex="0">
+          <td><div class="person"><span class="avatar sm">${esc(initials(s.name || s.email))}</span><div><b>${esc(s.name || '—')}</b><span>${esc(s.email || s.phone || '')}</span></div></div></td>
           <td>${s.level ? `<span class="tag rose">${s.level.toUpperCase()}</span>` : '<span class="tag grey">—</span>'}</td>
-          <td>${s.confirmed ? `<span class="tag">${L('Faol', 'Активен', 'Active')}</span>` : `<span class="tag warn">${L('Taklif yuborilgan', 'Приглашён', 'Invited')}</span>`}</td>
+          <td>${s.manual ? `<span class="tag grey">${L('Loginsiz', 'Без логина', 'No login')}</span>` : s.confirmed ? `<span class="tag">${L('Faol', 'Активен', 'Active')}</span>` : `<span class="tag warn">${L('Taklif yuborilgan', 'Приглашён', 'Invited')}</span>`}</td>
           <td class="go">${I('arrow')}</td></tr>`).join('') || `<tr><td colspan="4" class="muted">${L('Hech kim topilmadi.', 'Никого не найдено.', 'No students match.')}</td></tr>`;
+        const gone = isMoney ? inactiveList : [];
         v.innerHTML = `<div class="toolbar"><div class="chipset">${['all', 'b1', 'b2', 'c1'].map(x => `<button type="button" data-f="${x}" aria-pressed="${x === lv}">${x === 'all' ? L('Hammasi', 'Все', 'All') : x.toUpperCase()}</button>`).join('')}</div>
-          <label class="search">${I('search')}<input type="search" aria-label="Search"></label></div>
-          <div class="card" style="padding:8px 12px"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${L('Talaba', 'Студент', 'Student')}</th><th>${L('Daraja', 'Уровень', 'Level')}</th><th>${L('Holat', 'Статус', 'Status')}</th><th></th></tr></thead><tbody id="st-body">${rows()}</tbody></table></div></div>`;
+          <label class="search">${I('search')}<input type="search" aria-label="Search"></label>${addBtns}</div>
+          <div class="card" style="padding:8px 12px"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${L('Talaba', 'Студент', 'Student')}</th><th>${L('Daraja', 'Уровень', 'Level')}</th><th>${L('Holat', 'Статус', 'Status')}</th><th></th></tr></thead><tbody id="st-body">${rows()}</tbody></table></div></div>
+          ${gone.length ? `<details class="card inactive-list" style="margin-top:16px"><summary><b>${L('Nofaol talabalar', 'Неактивные студенты', 'Inactive students')}</b> <span class="muted">(${gone.length})</span></summary>
+            <div class="tbl-wrap"><table class="tbl"><tbody>${gone.map(p => `<tr><td><b>${esc(p.name)}</b><br><span class="muted">${esc(p.phone || '')}</span></td><td style="text-align:right"><button type="button" class="btn btn-s btn-sm" data-reactivate="${esc(p.id)}">${L('Yana faol qilish', 'Сделать активным', 'Make active')}</button></td></tr>`).join('')}</tbody></table></div></details>` : ''}`;
+        bindAdd();
+        v.querySelectorAll('[data-reactivate]').forEach(b => b.addEventListener('click', async () => {
+          b.disabled = true; try { await setActive(gone.find(p => p.id === b.dataset.reactivate), true); RENDER.students(v); } catch (e) { b.disabled = false; toast(errMsg(e)); }
+        }));
         const bind = () => v.querySelectorAll('[data-open]').forEach(tr => { const go = () => { openStudent = tr.dataset.open; studentPage(v, r.find(s => s.id === openStudent)); }; tr.addEventListener('click', go); tr.addEventListener('keydown', e => { if (e.key === 'Enter') go(); }); });
         const inp = v.querySelector('.search input');
-        inp.placeholder = { uz: 'Ism yoki email', ru: 'Имя или email', en: 'Name or email' }[doc.lang] || 'Name or email';
+        inp.placeholder = { uz: 'Ism, email yoki telefon', ru: 'Имя, email или телефон', en: 'Name, email or phone' }[doc.lang] || 'Name, email or phone';
         inp.addEventListener('input', () => { q = inp.value.trim().toLowerCase(); v.querySelector('#st-body').innerHTML = rows(); bind(); });
         v.querySelectorAll('[data-f]').forEach(b => b.addEventListener('click', () => { lv = b.dataset.f; v.querySelectorAll('[data-f]').forEach(x => x.setAttribute('aria-pressed', x === b)); v.querySelector('#st-body').innerHTML = rows(); bind(); }));
         bind();
@@ -1490,10 +1533,17 @@
                 ${isMoney ? `<p class="note">${L('Talaba oʻz paketini va toʻlovlarini koʻradi. Oʻqituvchilar summalarni koʻrmaydi.', 'Студент видит свой пакет и оплаты. Преподаватели суммы не видят.', 'The student sees their package and payments. Teachers don’t see amounts.')}</p>` : ''}</div>`;
           }
           v.innerHTML = `<button type="button" class="link back" data-back>${I('arrowl')}${L('Barcha talabalar', 'Все студенты', 'All students')}</button>
-            <div class="card st-head"><div class="person"><span class="avatar">${esc(initials(s.name || s.email))}</span><div><b>${esc(s.name || s.email)}</b><span>${esc(s.email)}</span></div></div><div class="st-head-r">${s.level ? `<span class="tag rose">Medical English · ${s.level.toUpperCase()}</span>` : ''}<a class="btn btn-s btn-sm" href="#messages" data-msg-to="${esc(s.id)}">${I('chat')}${L('Xabar yozish', 'Написать', 'Message')}</a></div></div>
+            <div class="card st-head"><div class="person"><span class="avatar">${esc(initials(s.name || s.email))}</span><div><b>${esc(s.name || s.email)}</b><span>${esc([s.email, s.phone].filter(Boolean).join(' · '))}</span></div></div><div class="st-head-r">${s.manual && isMoney ? `<button type="button" class="btn btn-s btn-sm" data-edit-person>${I('edit')}${L('Oʻzgartirish', 'Изменить', 'Edit')}</button><button type="button" class="btn btn-s btn-sm" data-inactive>${L('Nofaol qilish', 'Сделать неактивным', 'Make inactive')}</button>` : ''}${s.level ? `<span class="tag rose">Medical English · ${s.level.toUpperCase()}</span>` : ''}<a class="btn btn-s btn-sm" href="#messages" data-msg-to="${esc(s.id)}">${I('chat')}${L('Xabar yozish', 'Написать', 'Message')}</a></div></div>
             <div class="mini-tabs" role="tablist">${tabs.map(([k, t]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${k === tab}">${t}</button>`).join('')}</div>
             <div id="st-tab">${body}</div>`;
           v.querySelector('[data-back]').addEventListener('click', () => { openStudent = null; RENDER.students(v); });
+          const ep = v.querySelector('[data-edit-person]');
+          if (ep) ep.addEventListener('click', () => personForm('student', s, P => { Object.assign(s, P); draw(); }));
+          const ia = v.querySelector('[data-inactive]');
+          if (ia) ia.addEventListener('click', async () => {
+            if (!ia.dataset.sure) { ia.dataset.sure = '1'; ia.classList.add('sure'); ia.textContent = T('Ishonchingiz komilmi?', 'Точно?', 'Are you sure?'); setTimeout(() => { if (ia.isConnected) { delete ia.dataset.sure; ia.classList.remove('sure'); ia.textContent = T('Nofaol qilish', 'Сделать неактивным', 'Make inactive'); } }, 4000); return; }
+            try { await setActive(s, false); openStudent = null; RENDER.students(v); } catch (e) { toast(errMsg(e)); }
+          });
           v.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => { tab = b.dataset.tab; draw(); }));
           bindTab();
           hydrateFiles(v, s.id);

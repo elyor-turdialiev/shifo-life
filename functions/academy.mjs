@@ -121,8 +121,13 @@ export default async (req) => {
   const keys = async prefix => (await lister.list({ prefix })).blobs.map(b => b.key);
   // Every student we know of: keys in the store, CRM assignments, and the ids the teacher's own list sends
   // (from Netlify Identity), so a student's lessons show even if the listing misses them.
-  const studentIds = async (assign, extra) => [...new Set((await keys('s/')).map(k => k.split('/')[1])
-    .concat(Object.keys(assign || {}), String(extra || '').split(',').slice(0, 500)))].filter(sid => ID.test(sid));
+  /* the staff page sends its current student list (accounts + students added by hand): then only those count,
+     so a student made inactive drops out of the board and the CRM; without a list, everyone with data */
+  const studentIds = async (assign, extra) => {
+    const given = String(extra || '').split(',').slice(0, 500).filter(sid => ID.test(sid));
+    if (given.length) return [...new Set(given)];
+    return [...new Set((await keys('s/')).map(k => k.split('/')[1]).concat(Object.keys(assign || {})))].filter(sid => ID.test(sid));
+  };
 
   if (action === 'reviews' && req.method === 'GET') {
     const all = (await store.get('reviews', { type: 'json' })) || {};
@@ -390,6 +395,21 @@ export default async (req) => {
 
     /* everything below is staff only */
     if (!me.teacher) return fail(403, 'forbidden');
+
+    /* students and teachers added by hand (no login yet): name, phone, level; inactive ones drop out of every list */
+    if (action === 'person-save') {
+      if (!me.manage) return fail(403, 'manager');
+      const P = b.person || {}, people = (await store.get('crm/people', { type: 'json' })) || {};
+      const id = P.id && people[P.id] ? P.id : 'p-' + uid();
+      const kind = P.kind === 'teacher' ? 'teacher' : 'student', old = people[id] || {};
+      const person = { id, kind, name: str(P.name, 100), phone: str(P.phone, 40), email: str(P.email, 120), level: ['b1', 'b2', 'c1'].includes(P.level) ? P.level : '',
+        since: /^\d{4}-\d{2}-\d{2}$/.test(P.since || '') ? P.since : (old.since || new Date().toISOString().slice(0, 10)), note: str(P.note, 500),
+        active: P.active !== false, at: new Date().toISOString(), by: me.name || me.email };
+      if (!person.name) return fail(400, 'name');
+      people[id] = person;
+      await store.setJSON('crm/people', people);
+      return json(200, { person });
+    }
 
     if (action === 'packages-save') {                 // CEO and admin edit the package list
       if (!me.boss) return fail(403, 'admin');

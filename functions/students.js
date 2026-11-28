@@ -45,14 +45,23 @@ exports.handler = async (event, context) => {
       .filter(u => u.student)
       .sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email));
     const limited = !['admin', 'ceo', 'manager'].some(r => roles.includes(r));
-    if (limited) {
-      try {
-        connectLambda(event);
-        const assign = (await getStore({ name: 'academy', consistency: 'strong' }).get('crm/assign', { type: 'json' })) || {};
-        return json(200, { students: students.filter(s => !assign[s.id] || assign[s.id].id === user.sub), staff });
-      } catch (e) { console.error('assign', e); }   // the academy data itself stays protected either way
-    }
-    return json(200, { students, staff });
+    let assign = {}, added = {};
+    try {
+      connectLambda(event);
+      const st = getStore({ name: 'academy', consistency: 'strong' });
+      [assign, added] = await Promise.all([st.get('crm/assign', { type: 'json' }), st.get('crm/people', { type: 'json' })]);
+      assign = assign || {}; added = added || {};
+    } catch (e) { console.error('academy store', e); }
+    /* people added by hand in the CRM (no login yet) join the lists; inactive ones are left out */
+    Object.values(added).filter(p => p && p.active !== false).forEach(p => {
+      if (p.kind === 'teacher') staff.push({ id: p.id, name: p.name, email: p.email || '', phone: p.phone || '', manual: true });
+      else students.push({ id: p.id, name: p.name, email: p.email || '', phone: p.phone || '', level: p.level || '', student: true, confirmed: false, manual: true, lastLogin: null, since: p.since || null, note: p.note || '' });
+    });
+    const byName = (a, b) => (a.name || a.email).localeCompare(b.name || b.email);
+    students.sort(byName); staff.sort(byName);
+    const inactive = Object.values(added).filter(p => p && p.active === false && p.kind !== 'teacher').map(p => ({ id: p.id, name: p.name, phone: p.phone || '', level: p.level || '', manual: true, inactive: true }));
+    if (limited) return json(200, { students: students.filter(s => !assign[s.id] || assign[s.id].id === user.sub), staff });
+    return json(200, { students, staff, inactive });
   } catch (e) {
     return json(500, { error: 'failed' });
   }
