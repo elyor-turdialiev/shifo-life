@@ -233,6 +233,17 @@ export default async (req) => {
         return json(200, { reviews: Object.values(all).sort((a, b) => (a.ok - b.ok) || b.at.localeCompare(a.at)) });
       }
 
+      if (action === 'people') {
+        if (!me.teacher) return fail(403, 'forbidden');
+        const [people, assign] = await Promise.all([store.get('crm/people', { type: 'json' }), getAssign()]);
+        const all = Object.values(people || {}).filter(p => p && p.id);
+        const studentsOut = all.filter(p => p.kind !== 'teacher' && p.active !== false && allowed(p.id, assign))
+          .map(p => ({ id: p.id, name: p.name, email: p.email || '', phone: p.phone || '', level: p.level || '', student: true, confirmed: false, manual: true, since: p.since || null, note: p.note || '' }));
+        const staffOut = all.filter(p => p.kind === 'teacher' && p.active !== false).map(p => ({ id: p.id, name: p.name, email: p.email || '', phone: p.phone || '', manual: true }));
+        const inactive = me.manage ? all.filter(p => p.kind !== 'teacher' && p.active === false).map(p => ({ id: p.id, name: p.name, phone: p.phone || '', email: p.email || '', level: p.level || '', since: p.since || null, note: p.note || '', manual: true, inactive: true })) : [];
+        return json(200, { students: studentsOut, staff: staffOut, inactive });
+      }
+
       if (action === 'board') {                       // teacher overview: hand-ins to review, upcoming lessons, lessons to mark
         if (!me.teacher) return fail(403, 'forbidden');
         const [assign, rooms] = await Promise.all([getAssign(), getRooms()]);

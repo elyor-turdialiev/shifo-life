@@ -972,7 +972,10 @@
       let roster = null, board = null, staffList = [], crmHidden = null, inactiveList = [];
       const getRoster = async () => {
         if (roster) return roster;
-        const [r, c] = await Promise.all([fn('students'), isLimited ? api('crm') : null]);
+        const [r, c, hp] = await Promise.all([fn('students'), isLimited ? api('crm') : null, api('people').catch(() => ({ students: [], staff: [], inactive: [] }))]);
+        /* students and teachers added by hand in the CRM */
+        const byName = (a, b) => (a.name || a.email).localeCompare(b.name || b.email);
+        r.students = (r.students || []).concat(hp.students || []).sort(byName); r.staff = (r.staff || []).concat(hp.staff || []).sort(byName); r.inactive = hp.inactive || [];
         staffList = r.staff || []; inactiveList = r.inactive || [];
         crmHidden = c ? c.hidden || [] : [];
         return (roster = r.students.filter(x => !crmHidden.includes(x.id)));   // a teacher sees their own and unassigned students
