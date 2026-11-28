@@ -1021,7 +1021,7 @@
           <div class="card kpi"><p class="k">${I('edit')}${L('Tekshirish kerak', 'Ждут проверки', 'To review')}</p><b>${waiting.length}</b><small>${L('topshirilgan ish', 'сданных работ', 'hand-ins')}</small></div>
         </div>
         <div class="grid g3" style="margin-top:18px">
-          <div class="card kpi"><p class="k">${I('users')}${L('Talabalar', 'Студенты', 'Students')}</p><b>${roster.length}</b><small>${L('akkaunt', 'аккаунтов', 'accounts')}</small></div>
+          <div class="card kpi"><p class="k">${I('users')}${L('Talabalar', 'Студенты', 'Students')}</p><b>${roster.length}</b><small>${L('jami', 'всего', 'in total')}</small></div>
           <div class="card kpi"><p class="k">${I('calendar')}${L('Shu hafta', 'На этой неделе', 'This week')}</p><b>${week.length}</b><small>${L('dars', 'занятий', 'lessons')}</small></div>
           <div class="card kpi"><p class="k">${I('check')}${L('Tekshirilgan', 'Проверено', 'Reviewed')}</p><b>${board.review.length - waiting.length}</b><small>${L('ish', 'работ', 'hand-ins')}</small></div>
         </div>
@@ -1110,11 +1110,11 @@
         drawInbox = () => {
           if (!ul.isConnected) return;
           const th = sid => inboxThreads.find(t => t.student === sid);
-          const people = roster.filter(st => !find || `${st.name} ${st.email}`.toLowerCase().includes(find))
+          const people = roster.filter(st => !st.manual && (!find || `${st.name} ${st.email}`.toLowerCase().includes(find)))
             .sort((a, b) => { const A = th(a.id), B = th(b.id); return A && B ? B.at.localeCompare(A.at) : A ? -1 : B ? 1 : (a.name || a.email).localeCompare(b.name || b.email); });
           ul.innerHTML = people.map(st => { const t = th(st.id); return `<li><button type="button" class="inbox-i${chatStudent === st.id ? ' on' : ''}${t && t.unread ? ' unread' : ''}" data-chat="${esc(st.id)}"><span class="avatar">${esc(initials(st.name || st.email))}</span>
             <span class="ii-t"><b>${esc(st.name || st.email)}</b><small>${t ? `${t.from === 'staff' ? esc(t.by || '') + ': ' : ''}${esc(t.text)}` : L('Hali xabar yoʻq', 'Сообщений пока нет', 'No messages yet')}</small></span>
-            <span class="ii-r">${t ? `<time>${ago(t.at)}</time>` : ''}${t && t.unread ? `<i class="dot" aria-label="Unread"></i>` : ''}</span></button></li>`; }).join('') || `<li class="muted" style="padding:12px">${L('Talabalar yoʻq.', 'Студентов нет.', 'No students.')}</li>`;
+            <span class="ii-r">${t ? `<time>${ago(t.at)}</time>` : ''}${t && t.unread ? `<i class="dot" aria-label="Unread"></i>` : ''}</span></button></li>`; }).join('') || `<li class="muted" style="padding:12px">${L('Login qilgan talabalar hali yoʻq. Xabarlar talaba saytga kirgach ishlaydi.', 'Пока нет студентов с логином. Сообщения работают, когда студент входит на сайт.', 'No students with a login yet. Messages work once a student signs in to the site.')}</li>`;
           ul.querySelectorAll('[data-chat]').forEach(b => b.addEventListener('click', () => openChat(b.dataset.chat)));
         };
         const openChat = sid => {
@@ -1166,7 +1166,7 @@
       const DET = {
         level: [L('Darajasi', 'Уровень', 'Level'), { unsure: T('Bilmaydi', 'Не знает', 'Not sure'), a2: T('A2 yoki past', 'A2 или ниже', 'A2 or lower'), b1: 'B1', b2: 'B2', c1: 'C1' }],
         time: [L('Sinov vaqti', 'Время урока', 'Trial time'), { morning: T('Ertalab', 'Утром', 'Morning'), afternoon: T('Kunduzi', 'Днём', 'Afternoon'), evening: T('Kechqurun', 'Вечером', 'Evening'), weekend: T('Dam olish kuni', 'В выходные', 'Weekend') }],
-        need: [L('Kerak', 'Нужно', 'Needs'), { study: T('Oʻqish yoʻllari', 'Пути учёбы', 'Study pathways'), docs: T('Reja va hujjatlar', 'План и документы', 'Planning and documents'), settle: T('Moslashish', 'Адаптация', 'Settling in'), family: T('Oila uchun', 'Для семьи', 'For the family'), other: T('Boshqa', 'Другое', 'Something else') }],
+        need: [L('Kerak', 'Нужно', 'Needs'), { study: T('Oʻqish yoʻllari', 'Пути учёбы', 'Study pathways'), docs: T('Reja va hujjatlar', 'План и документы', 'Planning and documents'), diploma: T('Diplomni baholatish', 'Оценка диплома', 'Diploma evaluation'), settle: T('Moslashish', 'Адаптация', 'Settling in'), family: T('Oila uchun', 'Для семьи', 'For the family'), other: T('Boshqa', 'Другое', 'Something else') }],
         where: [L('Hozir', 'Сейчас в', 'Now in'), { uz: T('Oʻzbekiston', 'Узбекистан', 'Uzbekistan'), us: T('AQSh', 'США', 'USA'), other: T('Boshqa davlat', 'Другая страна', 'Another country') }]
       };
       const REACH = { telegram: 'Telegram', whatsapp: 'WhatsApp', call: T('Qoʻngʻiroq', 'Звонок', 'Phone call'), email: 'Email' };
@@ -1424,7 +1424,7 @@
       const setActive = async (P, active) => {
         const r = await api('person-save', { body: { person: { ...P, kind: P.kind || 'student', active } } });
         roster = null; board = null; crmCache = {};
-        toast(active ? L('Talaba yana faol.', 'Студент снова активен.', 'Student is active again.') : L('Talaba nofaol qilindi.', 'Студент стал неактивным.', 'Student made inactive.'));
+        toast(P.kind === 'teacher' ? (active ? L('Oʻqituvchi yana faol.', 'Преподаватель снова активен.', 'Teacher is active again.') : L('Oʻqituvchi nofaol qilindi.', 'Преподаватель стал неактивным.', 'Teacher made inactive.')) : active ? L('Talaba yana faol.', 'Студент снова активен.', 'Student is active again.') : L('Talaba nofaol qilindi.', 'Студент стал неактивным.', 'Student made inactive.'));
         return r.person;
       };
 
@@ -1445,8 +1445,8 @@
         v.innerHTML = `<div class="toolbar"><div class="chipset">${['all', 'b1', 'b2', 'c1'].map(x => `<button type="button" data-f="${x}" aria-pressed="${x === lv}">${x === 'all' ? L('Hammasi', 'Все', 'All') : x.toUpperCase()}</button>`).join('')}</div>
           <label class="search">${I('search')}<input type="search" aria-label="Search"></label>${addBtns}</div>
           <div class="card" style="padding:8px 12px"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${L('Talaba', 'Студент', 'Student')}</th><th>${L('Daraja', 'Уровень', 'Level')}</th><th>${L('Holat', 'Статус', 'Status')}</th><th></th></tr></thead><tbody id="st-body">${rows()}</tbody></table></div></div>
-          ${gone.length ? `<details class="card inactive-list" style="margin-top:16px"><summary><b>${L('Nofaol talabalar', 'Неактивные студенты', 'Inactive students')}</b> <span class="muted">(${gone.length})</span></summary>
-            <div class="tbl-wrap"><table class="tbl"><tbody>${gone.map(p => `<tr><td><b>${esc(p.name)}</b><br><span class="muted">${esc(p.phone || '')}</span></td><td style="text-align:right"><button type="button" class="btn btn-s btn-sm" data-reactivate="${esc(p.id)}">${L('Yana faol qilish', 'Сделать активным', 'Make active')}</button></td></tr>`).join('')}</tbody></table></div></details>` : ''}`;
+          ${gone.length ? `<details class="card inactive-list" style="margin-top:16px"><summary><b>${L('Nofaol', 'Неактивные', 'Inactive')}</b> <span class="muted">(${gone.length})</span></summary>
+            <div class="tbl-wrap"><table class="tbl"><tbody>${gone.map(p => `<tr><td><b>${esc(p.name)}</b>${p.kind === 'teacher' ? ` <span class="tag grey">${L('Oʻqituvchi', 'Преподаватель', 'Teacher')}</span>` : ''}<br><span class="muted">${esc(p.phone || '')}</span></td><td style="text-align:right"><button type="button" class="btn btn-s btn-sm" data-reactivate="${esc(p.id)}">${L('Yana faol qilish', 'Сделать активным', 'Make active')}</button></td></tr>`).join('')}</tbody></table></div></details>` : ''}`;
         bindAdd();
         v.querySelectorAll('[data-reactivate]').forEach(b => b.addEventListener('click', async () => {
           b.disabled = true; try { await setActive(gone.find(p => p.id === b.dataset.reactivate), true); RENDER.students(v); } catch (e) { b.disabled = false; toast(errMsg(e)); }
@@ -1536,7 +1536,7 @@
                 ${isMoney ? `<p class="note">${L('Talaba oʻz paketini va toʻlovlarini koʻradi. Oʻqituvchilar summalarni koʻrmaydi.', 'Студент видит свой пакет и оплаты. Преподаватели суммы не видят.', 'The student sees their package and payments. Teachers don’t see amounts.')}</p>` : ''}</div>`;
           }
           v.innerHTML = `<button type="button" class="link back" data-back>${I('arrowl')}${L('Barcha talabalar', 'Все студенты', 'All students')}</button>
-            <div class="card st-head"><div class="person"><span class="avatar">${esc(initials(s.name || s.email))}</span><div><b>${esc(s.name || s.email)}</b><span>${esc([s.email, s.phone].filter(Boolean).join(' · '))}</span></div></div><div class="st-head-r">${s.manual && isMoney ? `<button type="button" class="btn btn-s btn-sm" data-edit-person>${I('edit')}${L('Oʻzgartirish', 'Изменить', 'Edit')}</button><button type="button" class="btn btn-s btn-sm" data-inactive>${L('Nofaol qilish', 'Сделать неактивным', 'Make inactive')}</button>` : ''}${s.level ? `<span class="tag rose">Medical English · ${s.level.toUpperCase()}</span>` : ''}<a class="btn btn-s btn-sm" href="#messages" data-msg-to="${esc(s.id)}">${I('chat')}${L('Xabar yozish', 'Написать', 'Message')}</a></div></div>
+            <div class="card st-head"><div class="person"><span class="avatar">${esc(initials(s.name || s.email))}</span><div><b>${esc(s.name || s.email)}</b><span>${esc([s.email, s.phone].filter(Boolean).join(' · '))}</span></div></div><div class="st-head-r">${s.manual && isMoney ? `<button type="button" class="btn btn-s btn-sm" data-edit-person>${I('edit')}${L('Oʻzgartirish', 'Изменить', 'Edit')}</button><button type="button" class="btn btn-s btn-sm" data-inactive>${L('Nofaol qilish', 'Сделать неактивным', 'Make inactive')}</button>` : ''}${s.level ? `<span class="tag rose">Medical English · ${s.level.toUpperCase()}</span>` : ''}${s.manual ? '' : `<a class="btn btn-s btn-sm" href="#messages" data-msg-to="${esc(s.id)}">${I('chat')}${L('Xabar yozish', 'Написать', 'Message')}</a>`}</div></div>
             <div class="mini-tabs" role="tablist">${tabs.map(([k, t]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${k === tab}">${t}</button>`).join('')}</div>
             <div id="st-tab">${body}</div>`;
           v.querySelector('[data-back]').addEventListener('click', () => { openStudent = null; RENDER.students(v); });

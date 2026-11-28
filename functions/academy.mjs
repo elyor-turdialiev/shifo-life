@@ -240,7 +240,7 @@ export default async (req) => {
         const studentsOut = all.filter(p => p.kind !== 'teacher' && p.active !== false && allowed(p.id, assign))
           .map(p => ({ id: p.id, name: p.name, email: p.email || '', phone: p.phone || '', level: p.level || '', student: true, confirmed: false, manual: true, since: p.since || null, note: p.note || '' }));
         const staffOut = all.filter(p => p.kind === 'teacher' && p.active !== false).map(p => ({ id: p.id, name: p.name, email: p.email || '', phone: p.phone || '', manual: true }));
-        const inactive = me.manage ? all.filter(p => p.kind !== 'teacher' && p.active === false).map(p => ({ id: p.id, name: p.name, phone: p.phone || '', email: p.email || '', level: p.level || '', since: p.since || null, note: p.note || '', manual: true, inactive: true })) : [];
+        const inactive = me.manage ? all.filter(p => p.active === false).map(p => ({ id: p.id, kind: p.kind === 'teacher' ? 'teacher' : 'student', name: p.name, phone: p.phone || '', email: p.email || '', level: p.level || '', since: p.since || null, note: p.note || '', manual: true, inactive: true })) : [];
         return json(200, { students: studentsOut, staff: staffOut, inactive });
       }
 

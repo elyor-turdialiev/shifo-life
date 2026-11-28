@@ -20,7 +20,7 @@ function read(form, d) {
     return { interest: plan ? 'academy-' + plan : 'academy', details: { level: one(d.level, ['unsure', 'a2', 'b1', 'b2', 'c1']), time: one(d.time, ['morning', 'afternoon', 'evening', 'weekend']) } };
   }
   if (form === 'abroad') {
-    return { interest: 'abroad', details: { need: one(d.need, ['study', 'docs', 'settle', 'family', 'other']), where: one(d.where, ['uz', 'us', 'other']) } };
+    return { interest: 'abroad', details: { need: one(d.need, ['study', 'docs', 'diploma', 'settle', 'family', 'other']), where: one(d.where, ['uz', 'us', 'other']) } };
   }
   return { interest: TOPIC[d.topic] || (/^[a-z0-9-]{2,40}$/.test(old) ? old : 'other'), details: {} };
 }

@@ -221,6 +221,14 @@ html.anim-steps .steps:not(.in) li{opacity:0;transform:translateY(14px)}
 .panel h3{margin-bottom:12px;font-size:1.5rem}
 .panel .muted{font-size:1.04rem}
 .panel h4{color:var(--garnet);font-size:.95rem}
+.tg-card{background:var(--garnet-deep);color:#fff;border-radius:var(--r);padding:32px;display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+.tg-card h3{color:#fff;margin:14px 0 0;font-size:1.4rem}
+.tg-card .tg-sub{color:rgba(255,255,255,.72);font-size:.92rem;margin:0 0 8px}
+.tg-card .muted{color:rgba(255,255,255,.86);font-size:1rem;margin-bottom:18px}
+.tg-card .tg-ico{width:52px;height:52px;border-radius:15px;background:rgba(255,255,255,.12);display:grid;place-items:center}
+.tg-card .tg-ico svg{width:24px;height:24px}
+.tg-card .btn-p{background:#fff;color:var(--garnet);margin-top:auto}
+.tg-card .btn-p:hover{background:var(--rose)}
 .ticks{list-style:none;padding:0;display:grid;gap:12px}
 .ticks li{display:flex;gap:12px;align-items:flex-start}
 .ticks .ck{width:24px;height:24px;border-radius:50%;background:var(--ok-bg);color:var(--ok);display:grid;place-items:center;flex:none;margin-top:1px}
@@ -559,7 +567,7 @@ footer a:hover{color:#fff}
   .band{padding-bottom:72px}
   .wrap{padding:0 20px}
   .row2,.weeks,.topicgrid{grid-template-columns:1fr}
-  .panel,.step-card,.fieldcard,.format,.formcard{padding:24px}
+  .panel,.step-card,.fieldcard,.format,.formcard,.tg-card{padding:24px}
   .band .inner{padding:40px 28px}
   .visual{min-height:380px}
   .visual .ui{max-width:82%;padding:16px 18px}
