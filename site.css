@@ -96,10 +96,10 @@ html[lang="en"] [data-l]:not([data-l="en"]){display:none !important}
 .langs > button .ic{width:16px;height:16px}
 .langs ul{list-style:none;padding:6px;position:absolute;right:0;top:calc(100% + 6px);background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);min-width:150px;display:none}
 .langs.open ul{display:block}
-.langs ul button{font:inherit;font-size:.95rem;width:100%;text-align:left;background:none;border:0;padding:9px 12px;border-radius:9px;cursor:pointer;color:var(--text);display:flex;justify-content:space-between;gap:16px}
-.langs ul button span{color:var(--muted);font-size:.8rem;font-weight:600}
-.langs ul button:hover{background:var(--rose)}
-.langs ul button[aria-pressed="true"]{color:var(--garnet);font-weight:600}
+.langs ul button,.langs ul a{text-decoration:none;font:inherit;font-size:.95rem;width:100%;text-align:left;background:none;border:0;padding:9px 12px;border-radius:9px;cursor:pointer;color:var(--text);display:flex;justify-content:space-between;gap:16px}
+.langs ul button span,.langs ul a span{color:var(--muted);font-size:.8rem;font-weight:600}
+.langs ul button:hover,.langs ul a:hover{background:var(--rose)}
+.langs ul button[aria-pressed="true"],.langs ul a[aria-pressed="true"]{color:var(--garnet);font-weight:600}
 .menu-btn{display:none;background:none;border:0;padding:8px;cursor:pointer;color:var(--ink)}
 .menu-btn span{display:block;width:24px;height:2px;background:currentColor;margin:5px 0;border-radius:2px;transition:transform .2s,opacity .2s}
 
@@ -540,9 +540,9 @@ footer a:hover{color:#fff}
   .nav .langs > button{display:none}
   .nav .langs ul{display:flex !important;position:static;box-shadow:none;border:0;padding:0;gap:6px;min-width:0}
   .nav .langs ul li{flex:1}
-  .nav .langs ul button{justify-content:center;gap:6px;background:#F7F2F2;border-radius:10px}
-  .nav .langs ul button span{display:none}
-  .nav .langs ul button[aria-pressed="true"]{background:var(--garnet);color:#fff}
+  .nav .langs ul button,.nav .langs ul a{justify-content:center;gap:6px;background:#F7F2F2;border-radius:10px}
+  .nav .langs ul button span,.nav .langs ul a span{display:none}
+  .nav .langs ul button[aria-pressed="true"],.nav .langs ul a[aria-pressed="true"]{background:var(--garnet);color:#fff}
   .menu-btn[aria-expanded="true"] span:nth-child(1){transform:translateY(7px) rotate(45deg)}
   .menu-btn[aria-expanded="true"] span:nth-child(2){opacity:0}
   .menu-btn[aria-expanded="true"] span:nth-child(3){transform:translateY(-7px) rotate(-45deg)}

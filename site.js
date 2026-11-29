@@ -12,7 +12,7 @@ const CONFIG = {
 (function () {
   /* Links from Netlify Identity emails land on any page: send them to the login page */
   if (/(invite_token|recovery_token|confirmation_token)=/.test(location.hash) && !/\/login(\.html)?$/.test(location.pathname)) {
-    location.replace('login.html' + location.hash); return;
+    location.replace((document.documentElement.dataset.root || '') + 'login.html' + location.hash); return;
   }
   const doc = document.documentElement;
   const LANGS = ['uz', 'ru', 'en'];
@@ -38,6 +38,7 @@ const CONFIG = {
     if (m) m.setAttribute('aria-label', { uz: 'Menyu', ru: 'Меню', en: 'Menu' }[l]);
   }
   document.querySelectorAll('[data-lang]').forEach(b => b.addEventListener('click', () => {
+    if (b.tagName === 'A') { b.href = b.href.split('#')[0] + location.hash; try { localStorage.setItem('shifo-lang', b.dataset.lang); } catch (e) {} return; }
     setLang(b.dataset.lang);
     document.querySelectorAll('[data-langs]').forEach(d => { d.classList.remove('open'); d.querySelector('button').setAttribute('aria-expanded', false); });
   }));
@@ -200,7 +201,7 @@ const CONFIG = {
       // a photo shows when photos/review-<name>.jpg exists (e.g. review-madina-k.jpg); otherwise the initials
       const slug = n => String(n).toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
       const ini = n => String(n).split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
-      sec.querySelector('[data-rv-list]').innerHTML = list.slice(0, 9).map(r => '<figure class="rv">' + stars(r.stars) + '<blockquote>' + esc(r.text) + '</blockquote><figcaption><span class="rv-av" aria-hidden="true">' + esc(ini(r.name)) + '<img src="photos/review-' + slug(r.name) + '.jpg" alt="" loading="lazy" onerror="this.remove()"></span><span><b>' + esc(r.name) + '</b>' + (r.level ? '<small>Medical English · ' + esc(r.level) + '</small>' : '') + '</span></figcaption></figure>').join('');
+      sec.querySelector('[data-rv-list]').innerHTML = list.slice(0, 9).map(r => '<figure class="rv">' + stars(r.stars) + '<blockquote>' + esc(r.text) + '</blockquote><figcaption><span class="rv-av" aria-hidden="true">' + esc(ini(r.name)) + '<img src="' + (doc.dataset.root || '') + 'photos/review-' + slug(r.name) + '.jpg" alt="" loading="lazy" onerror="this.remove()"></span><span><b>' + esc(r.name) + '</b>' + (r.level ? '<small>Medical English · ' + esc(r.level) + '</small>' : '') + '</span></figcaption></figure>').join('');
       sec.hidden = false;
     }).catch(() => {});
   });
