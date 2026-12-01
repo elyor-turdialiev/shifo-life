@@ -2,7 +2,7 @@
    Public:  free times (action=slots) and booking a time (action=book).
    Staff:   Netlify Identity users with role "admin", "ceo" or "clinic" see bookings, change them, and set working hours.
    Storage: Netlify Blobs store "clinic" (strong consistency).
-     settings          working hours, consultation length, days off
+     settings          working hours, consultation length, days off, the clinic's video link (staff only)
      b/<id>            one booking
      slot/<startISO>   lock: holds the booking id, written only if new, so a time can never be booked twice
      rl/<day>/<ip>     bookings per visitor per day (spam limit)                                              */
@@ -13,7 +13,7 @@ const DEFAULTS = {
   week: { 1: [['10:00', '17:00']], 2: [['10:00', '17:00']], 3: [['10:00', '17:00']], 4: [['10:00', '17:00']], 5: [['10:00', '17:00']], 6: [['10:00', '14:00']], 7: [] },
   off: []
 };
-const CONTACTS = ['whatsapp', 'telegram', 'zoom', 'teams'];
+const CONTACTS = ['whatsapp', 'telegram'];   // the call itself runs on the clinic's video link; we send it here
 const CONDITIONS = ['t1', 't2', 'pre', 'preg', 'unsure', ''];
 const STATUSES = ['booked', 'confirmed', 'done', 'cancelled'];
 const PER_IP_DAY = 5, PER_PHONE_OPEN = 2;
@@ -81,6 +81,8 @@ function cleanSettings(b) {
     for (let d = 1; d <= 7; d++) S.week[d] = (Array.isArray(b.week[d]) ? b.week[d] : []).filter(r => Array.isArray(r) && T.test(r[0]) && T.test(r[1]) && toMin(r[0]) < toMin(r[1])).slice(0, 4);
   }
   if (Array.isArray(b.off)) S.off = [...new Set(b.off.filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)))].sort().slice(-200);
+  const room = str(b.room, 300);                                     // the clinic's permanent video link (Google Meet), staff only
+  S.room = /^https:\/\/\S+$/i.test(room) ? room : '';
   return S;
 }
 
@@ -94,7 +96,7 @@ export default async (req) => {
   try {
     /* ---------- public ---------- */
     if (req.method === 'GET' && action === 'slots') {
-      const S = await settings(), taken = await takenSet();
+      const S = await settings(), taken = await takenSet();   // the video link is never sent here
       return json(200, { tz: S.tz, minutes: S.minutes, slots: allSlots(S).filter(s => !taken.has(s)) });
     }
 
@@ -112,7 +114,6 @@ export default async (req) => {
       const email = str(b.email, 120).toLowerCase();
       if (b.email !== undefined && !okMail(email)) return fail(400, 'email');
       const detail = str(b.contactDetail, 120) || email;
-      if ((contact === 'zoom' || contact === 'teams') && !okMail(detail)) return fail(400, 'email');
       if (!b.consent) return fail(400, 'consent');
 
       const ip = (req.headers.get('x-nf-client-connection-ip') || req.headers.get('x-forwarded-for') || 'unknown').split(',')[0].trim().replace(/[^\w.:-]/g, '');
@@ -179,7 +180,18 @@ export default async (req) => {
         }
         x.status = b.status;
       }
+      if (b.status === 'done' && x.started && !x.finished) x.finished = { by: me.email, at: new Date().toISOString() };
       if ('staffNote' in b) x.staffNote = str(b.staffNote, 2000);
+      x.updated = new Date().toISOString(); x.updatedBy = me.email;
+      await store.setJSON(`b/${x.id}`, x);
+      return json(200, { booking: x });
+    }
+    if (action === 'start') {                                         // Start consultation: the doctor opened the clinic's video room
+      const x = await store.get(`b/${String(b.id || '').replace(/[^\w-]/g, '')}`, { type: 'json' });
+      if (!x) return fail(404, 'missing');
+      if (!['booked', 'confirmed'].includes(x.status)) return fail(409, 'status');
+      if (!x.started) x.started = { by: me.email, at: new Date().toISOString() };
+      if (x.status === 'booked') x.status = 'confirmed';
       x.updated = new Date().toISOString(); x.updatedBy = me.email;
       await store.setJSON(`b/${x.id}`, x);
       return json(200, { booking: x });

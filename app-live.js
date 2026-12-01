@@ -1813,6 +1813,31 @@
       loadB().catch(() => {});
       const tTime = (s, tz) => new Date(s).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', ...(tz ? { timeZone: tz } : {}) });
       const two = n => String(n).padStart(2, '0');
+      /* Start / Finish consultation: the clinic's permanent video link opens from 15 minutes before until an hour after the end */
+      const room = () => (SET && SET.room) || '';
+      const isOpen = b => { const s = Date.parse(b.start), e = s + (b.minutes || 45) * 60000, n = Date.now(); return n >= s - 15 * 60000 && n <= e + 60 * 60000; };
+      const consultBtns = (b, big) => {
+        if (!['booked', 'confirmed'].includes(b.status)) return '';
+        const sz = big ? '' : ' btn-sm', url = room();
+        if (b.started) return `${url ? `<a class="btn btn-s${sz}" href="${esc(url)}" target="_blank" rel="noopener">${I('video')}${L('Konsultatsiyaga qaytish', 'Вернуться к консультации', 'Back to consultation')}</a>` : ''}<button type="button" class="btn btn-p${sz}" data-cfinish="${esc(b.id)}">${I('check')}${L('Konsultatsiyani tugatish', 'Завершить консультацию', 'Finish consultation')}</button>`;
+        if (!isOpen(b)) return '';
+        if (!url) return `<span class="tag warn">${L('Klinika havolasi yoʻq', 'Нет ссылки клиники', 'No clinic link yet')}</span>`;
+        return `<a class="btn btn-p${sz}" href="${esc(url)}" target="_blank" rel="noopener" data-cstart="${esc(b.id)}">${I('video')}${L('Konsultatsiyani boshlash', 'Начать консультацию', 'Start consultation')}</a>`;
+      };
+      document.addEventListener('click', async e => {
+        const st = e.target.closest('[data-cstart]'), fin = e.target.closest('[data-cfinish]');
+        if (!st && !fin) return;
+        e.stopPropagation();
+        const id = st ? st.dataset.cstart : fin.dataset.cfinish, inDrawer = !!e.target.closest('.drawer');
+        if (fin) fin.disabled = true;
+        try {
+          const r = st ? await clinicApi('start', { body: { id } }) : await clinicApi('update', { body: { id, status: 'done' } });
+          const i = B.findIndex(x => x.id === id); if (i >= 0) B[i] = r.booking; setCount();
+          if (fin) toast(L('Konsultatsiya tugadi va “Oʻtkazildi” deb belgilandi.', 'Консультация завершена и отмечена как проведённая.', 'Consultation finished and marked as done.'));
+          const v = document.getElementById('view-bookings');
+          if (v) { rendered.bookings = false; RENDER.bookings(v); if (inDrawer) detail(r.booking, v); }
+        } catch (err) { if (fin) fin.disabled = false; toast(errMsg(err)); }
+      }, true);
 
       function detail(b, v) {
         const d = new Date(b.start);
@@ -1829,6 +1854,8 @@
               <dt>${L('Yozildi', 'Записан', 'Booked')}</dt><dd>${dayFmt(new Date(b.created))}</dd>
             </dl>
             ${b.note ? `<p class="lbl">${L('Bemor izohi', 'Комментарий пациента', 'Patient’s note')}</p><div class="task">${pre(b.note)}</div>` : ''}
+            ${consultBtns(b, true) ? `<div class="bk-act">${consultBtns(b, true)}</div>` : ''}
+            ${room() && ['booked', 'confirmed'].includes(b.status) ? `<p class="muted" style="margin:10px 0 0">${L('Bemorga shu havolani yuboring:', 'Отправьте пациенту эту ссылку:', 'Send the patient this link:')} <button type="button" class="link" data-copy-room>${esc(room().replace(/^https:\/\//, ''))}</button></p>` : ''}
             <div class="bk-act">
               ${b.status === 'booked' ? `<button type="button" class="btn btn-p btn-sm" data-st="confirmed">${I('check')}${L('Tasdiqlash', 'Подтвердить', 'Confirm')}</button>` : ''}
               ${['booked', 'confirmed'].includes(b.status) ? `<button type="button" class="btn btn-s btn-sm" data-st="done">${L('Oʻtkazildi', 'Проведена', 'Mark done')}</button><button type="button" class="btn btn-s btn-sm" data-move>${I('calendar')}${L('Koʻchirish', 'Перенести', 'Move')}</button><button type="button" class="btn btn-s btn-sm danger" data-st="cancelled">${I('x')}${L('Bekor qilish', 'Отменить', 'Cancel')}</button>` : ''}
@@ -1844,6 +1871,7 @@
           if (x.dataset.st === 'cancelled' && !x.dataset.sure) { x.dataset.sure = 1; x.innerHTML = `${I('x')}${L('Ha, bekor qilish', 'Да, отменить', 'Yes, cancel')}`; return; }
           try { const nb = await upd({ status: x.dataset.st }); detail(nb, v); toast(L('Saqlandi.', 'Сохранено.', 'Saved.')); } catch (e) { sayE(e); }
         }));
+        p.querySelectorAll('[data-copy-room]').forEach(x => x.addEventListener('click', async () => { try { await navigator.clipboard.writeText(room()); toast(L('Havola nusxalandi.', 'Ссылка скопирована.', 'Link copied.')); } catch (e) { toast(esc(room())); } }));
         const mf = p.querySelector('#move-form');
         p.querySelectorAll('[data-move]').forEach(x => x.addEventListener('click', () => { mf.hidden = false; mf.date.focus(); }));
         mf.addEventListener('submit', async e => { e.preventDefault(); const t = new Date(`${mf.date.value}T${mf.time.value}`); if (isNaN(t)) return; try { const nb = await upd({ start: t.toISOString() }); detail(nb, v); toast(L('Koʻchirildi. Bemorga xabar bering.', 'Перенесено. Сообщите пациенту.', 'Moved. Let the patient know.')); } catch (err) { sayE(err); } });
@@ -1853,12 +1881,13 @@
       RENDER.bookings = async v => {
         v.innerHTML = loading;
         try { await Promise.all([loadB(), clinicApi('settings').then(r => { SET = r.settings; })]); } catch (e) { v.innerHTML = failed(e); return; }
-        const now = Date.now(), up = B.filter(b => Date.parse(b.start) + b.minutes * 60000 > now && b.status !== 'cancelled'), past = B.filter(b => !up.includes(b)).reverse();
+        const now = Date.now(), up = B.filter(b => Date.parse(b.start) + b.minutes * 60000 > now && !['cancelled', 'done'].includes(b.status)), past = B.filter(b => !up.includes(b)).reverse();
         const today = new Date().toDateString(), weekEnd = now + 7 * 864e5;
-        const row = b => { const d = new Date(b.start); return `<li class="click" data-bk="${esc(b.id)}" tabindex="0">${dateBlock(d)}<div class="what"><b>${tTime(b.start)} · ${esc(b.name)}</b><span>${CN[b.contact]} · ${esc(b.phone)}${b.forWhom === 'family' ? ' · ' + L('oila aʼzosi', 'член семьи', 'family member') : ''}${b.condition ? ' · ' + (COND[b.condition] || '') : ''}</span></div>${ST[b.status]}</li>`; };
+        const row = b => { const d = new Date(b.start); return `<li class="click" data-bk="${esc(b.id)}" tabindex="0">${dateBlock(d)}<div class="what"><b>${tTime(b.start)} · ${esc(b.name)}</b><span>${CN[b.contact]} · ${esc(b.phone)}${b.forWhom === 'family' ? ' · ' + L('oila aʼzosi', 'член семьи', 'family member') : ''}${b.condition ? ' · ' + (COND[b.condition] || '') : ''}</span></div>${consultBtns(b) ? `<div class="row-act">${consultBtns(b)}</div>` : ST[b.status]}</li>`; };
         const tabs = [['upcoming', L('Kelgusi', 'Предстоящие', 'Upcoming') + ` · ${up.length}`], ['past', L('Oʻtgan va bekor qilingan', 'Прошедшие и отменённые', 'Past and cancelled')], ['hours', L('Ish vaqti', 'Часы работы', 'Working hours')]];
         let body = '';
-        if (tab === 'upcoming') body = up.length ? `<div class="card"><ul class="list">${up.map(row).join('')}</ul></div>` : `<div class="card"><h3>${L('Hozircha yozilishlar yoʻq', 'Пока нет записей', 'No bookings yet')}</h3><p class="muted" style="margin-top:8px">${L('Bemorlar “Konsultatsiyaga yozilish” sahifasida vaqt tanlaganda shu yerda koʻrinadi.', 'Записи появятся здесь, когда пациенты выберут время на странице записи.', 'Bookings appear here when patients pick a time on the booking page.')} <a class="link" href="book.html" target="_blank">book.html</a></p></div>`;
+        const noRoom = !room() ? `<div class="card" style="margin-bottom:14px"><p class="muted" style="margin:0">${L('Klinikaning Google Meet havolasini “Ish vaqti” boʻlimida qoʻying: “Konsultatsiyani boshlash” shu havolani ochadi.', 'Добавьте ссылку Google Meet клиники в разделе «Часы работы»: «Начать консультацию» откроет её.', 'Add the clinic’s Google Meet link under “Working hours”. “Start consultation” opens it.')}</p></div>` : '';
+        if (tab === 'upcoming') body = noRoom + (up.length ? `<div class="card"><ul class="list">${up.map(row).join('')}</ul></div>` : `<div class="card"><h3>${L('Hozircha yozilishlar yoʻq', 'Пока нет записей', 'No bookings yet')}</h3><p class="muted" style="margin-top:8px">${L('Bemorlar “Konsultatsiyaga yozilish” sahifasida vaqt tanlaganda shu yerda koʻrinadi.', 'Записи появятся здесь, когда пациенты выберут время на странице записи.', 'Bookings appear here when patients pick a time on the booking page.')} <a class="link" href="book.html" target="_blank">book.html</a></p></div>`);
         if (tab === 'past') body = past.length ? `<div class="card"><ul class="list">${past.slice(0, 100).map(row).join('')}</ul></div>` : `<div class="card muted">${L('Hali yoʻq.', 'Пока нет.', 'Nothing yet.')}</div>`;
         if (tab === 'hours') {
           const hhmm = cur => { const o = []; for (let m = 0; m < 1440; m += 30) o.push(`${String(m / 60 | 0).padStart(2, '0')}:${m % 60 ? '30' : '00'}`); if (!o.includes(cur)) o.push(cur); return o.sort().map(t => `<option${t === cur ? ' selected' : ''}>${t}</option>`).join(''); };
@@ -1870,6 +1899,7 @@
             <label>${L('Oraliq tanaffus', 'Перерыв между', 'Break between')}<select name="gap">${[0, 5, 10, 15, 30].map(m => `<option value="${m}"${SET.gap === m ? ' selected' : ''}>${m} min</option>`).join('')}</select></label></div>
             <div class="row2"><label>${L('Kamida necha soat oldin yozilish', 'Запись минимум за (часов)', 'Book at least (hours ahead)')}<input type="number" name="notice" min="0" max="72" value="${SET.noticeHours}"></label>
             <label>${L('Necha kun oldinga koʻrsatish', 'Показывать дней вперёд', 'Show days ahead')}<input type="number" name="horizon" min="7" max="60" value="${SET.horizonDays}"></label></div>
+            <label>${L('Konsultatsiya havolasi (Google Meet, doimiy)', 'Ссылка на консультацию (Google Meet, постоянная)', 'Consultation link (Google Meet, permanent)')}<input type="url" name="room" placeholder="https://meet.google.com/..." value="${esc(SET.room || '')}"></label>
             <div><p class="lbl">${L('Dam olish kunlari', 'Выходные дни', 'Days off')}</p><div class="offs" id="offs">${SET.off.filter(d => d >= new Date().toISOString().slice(0, 10)).map(d => `<span class="tag grey" data-off="${d}">${d} <button type="button" aria-label="Remove">${I('x')}</button></span>`).join('')}</div>
               <div class="off-add"><input type="date" id="off-new"><button type="button" class="btn btn-s btn-sm" id="off-add">${L('Qoʻshish', 'Добавить', 'Add day off')}</button></div></div>
             <p class="form-msg" id="hours-msg"></p>
@@ -1891,8 +1921,10 @@
           hf.addEventListener('submit', async e => {
             e.preventDefault(); const f = e.target, week = {};
             for (let n = 1; n <= 7; n++) week[n] = f['on' + n].checked ? [[f['from' + n].value, f['to' + n].value]] : [];
+            const rm = f.room.value.trim();
+            if (rm && !/^https:\/\/\S+$/i.test(rm)) { const m = v.querySelector('#hours-msg'); m.innerHTML = L('Havola https:// bilan boshlanishi kerak.', 'Ссылка должна начинаться с https://.', 'The link must start with https://.'); m.className = 'form-msg err'; return; }
             if (Object.values(week).some(r => r.length && r[0][0] >= r[0][1])) { const m = v.querySelector('#hours-msg'); m.innerHTML = L('Tugash vaqti boshlanishdan keyin boʻlishi kerak.', 'Время окончания должно быть позже начала.', 'The end time must be after the start time.'); m.className = 'form-msg err'; return; }
-            try { const r = await clinicApi('settings', { body: { settings: { ...SET, week, minutes: +f.minutes.value, gap: +f.gap.value, noticeHours: +f.notice.value, horizonDays: +f.horizon.value, off: [...offs] } } }); SET = r.settings; toast(L('Ish vaqti saqlandi. Bron sahifasi yangilandi.', 'Часы сохранены. Страница записи обновлена.', 'Hours saved. The booking page now uses them.')); }
+            try { const r = await clinicApi('settings', { body: { settings: { ...SET, week, minutes: +f.minutes.value, gap: +f.gap.value, noticeHours: +f.notice.value, horizonDays: +f.horizon.value, off: [...offs], room: rm } } }); SET = r.settings; toast(L('Ish vaqti saqlandi. Bron sahifasi yangilandi.', 'Часы сохранены. Страница записи обновлена.', 'Hours saved. The booking page now uses them.')); }
             catch (err) { const m = v.querySelector('#hours-msg'); m.innerHTML = errMsg(err); m.className = 'form-msg err'; }
           });
         }
