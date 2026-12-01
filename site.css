@@ -712,8 +712,6 @@ html.anim-steps .steps.flow:not(.in) > li::before{background:#EBDDE0;color:var(-
 }
 /* Content still to come: shown only in the preview build */
 .todo{display:inline-block;border:1.5px dashed #C9787F;color:#86182F;background:#FFF6F6;border-radius:8px;padding:3px 10px;font-size:.85rem;font-weight:600}
-.next-group{margin:22px 0 0;text-align:center}
-.apply .next-group{display:block;text-align:left;margin-top:10px}
 .incl-h{font-size:1.15rem;margin:44px 0 16px}
 /* People block */
 .people .p-ph img{width:100%;height:100%;object-fit:cover;display:block}

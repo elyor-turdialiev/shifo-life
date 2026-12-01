@@ -49,10 +49,18 @@
     async token() {
       const s = store.read(); if (!s) return null;
       if (Date.now() < s.exp - 60000) return s.access;
-      try {
-        const t = await req('/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: form({ grant_type: 'refresh_token', refresh_token: s.refresh }) });
-        saveTokens(t); return t.access_token;
-      } catch (e) { store.clear(); return null; }
+      /* one refresh at a time: a refresh token works once, so parallel calls share the same refresh */
+      if (!auth._refreshing) auth._refreshing = (async () => {
+        try {
+          const t = await req('/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: form({ grant_type: 'refresh_token', refresh_token: s.refresh }) });
+          saveTokens(t); return t.access_token;
+        } catch (e) {
+          const now = store.read();   // another tab may have refreshed already
+          if (now && now.refresh !== s.refresh && Date.now() < now.exp - 60000) return now.access;
+          store.clear(); return null;
+        } finally { setTimeout(() => { auth._refreshing = null; }, 0); }
+      })();
+      return auth._refreshing;
     },
     async user() { const tk = await auth.token(); if (!tk) return null; try { return await req('/user', { headers: { Authorization: 'Bearer ' + tk } }); } catch (e) { return null; } },
     async update(data) { const tk = await auth.token(); return req('/user', { method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tk }, body: JSON.stringify(data) }); },
