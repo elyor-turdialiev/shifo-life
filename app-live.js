@@ -493,18 +493,24 @@
     return { uz: `${span(s - now)}dan keyin boshlanadi`, ru: `Начнётся через ${span(s - now)}`, en: `Starts in ${span(s - now)}` }[doc.lang] || `Starts in ${span(s - now)}`;
   };
   // teacher side: open the room from 15 minutes before until the end
+  // Start class opens the teacher's room and tells the site the class began; Finish class marks it taught
   const startBtn = (l, big) => {
-    const url = l.link || l.room;
+    const url = l.link || l.room, sz = big ? '' : ' btn-sm', key = `${esc(l.student || '')}|${esc(l.id)}`;
+    if (l.status && l.status !== 'planned') return '';
+    if (l.started) return `${url ? `<a class="btn btn-s${sz}" href="${esc(url)}" target="_blank" rel="noopener">${I('video')}${L('Darsga qaytish', 'Вернуться на урок', 'Back to class')}</a>` : ''}<button type="button" class="btn btn-p${sz}" data-finish="${key}">${I('check')}${L('Darsni tugatish', 'Завершить урок', 'Finish class')}</button>`;
     if (!url || lessonState(l) !== 'open') return '';
-    return `<a class="btn btn-p${big ? '' : ' btn-sm'}" href="${esc(url)}" target="_blank" rel="noopener">${I('video')}${L('Darsni boshlash', 'Начать урок', 'Start lesson')}</a>`;
+    return `<a class="btn btn-p${sz}" href="${esc(url)}" target="_blank" rel="noopener" data-start="${key}">${I('video')}${L('Darsni boshlash', 'Начать урок', 'Start class')}</a>`;
   };
   const NEXT = new Map();
+  let canSetRooms = false;
   const nextGo = (l, teacherSide) => {
     const url = l.link || l.room, st = lessonState(l);
+    if (teacherSide && l.started) return startBtn(l, true);
     if (!url) return teacherSide
-      ? `<button type="button" class="btn btn-s" data-room-jump>${I('video')}${L('Dars xonasi havolasini qoʻshing', 'Добавьте ссылку на комнату', 'Add your class room link')}</button>`
+      ? (canSetRooms ? `<button type="button" class="btn btn-s" data-room-jump>${I('video')}${L('Dars havolasini qoʻying', 'Укажите ссылку на урок', 'Set the class link')}</button>`
+        : `<span class="tag grey">${L('Dars havolasi hali yoʻq: administratorga yozing', 'Ссылки на урок пока нет: напишите администратору', 'No class link yet: ask the admin')}</span>`)
       : `<span class="tag grey">${L('Havola darsdan oldin qoʻshiladi', 'Ссылка появится перед уроком', 'The link is added before the lesson')}</span>`;
-    if (st === 'open') return teacherSide ? startBtn(l, true) : `<a class="btn btn-p" href="${esc(url)}" target="_blank" rel="noopener">${I('video')}${L('Darsga qoʻshilish', 'Войти на урок', 'Join lesson')}</a>`;
+    if (st === 'open') return teacherSide ? startBtn(l, true) : `${l.started ? `<span class="tag">${L('Dars boshlandi', 'Урок начался', 'Class has started')}</span> ` : ''}<a class="btn btn-p" href="${esc(url)}" target="_blank" rel="noopener">${I('video')}${L('Darsga qoʻshilish', 'Войти на урок', 'Join lesson')}</a>`;
     return `<button type="button" class="btn btn-s" disabled>${I('clock')}${L('Ochiladi', 'Откроется в', 'Opens at')} ${timeFmt(new Date(Date.parse(l.start) - 15 * 60000))}</button>`;
   };
   const nextCard = (l, teacherSide, who) => {
@@ -527,7 +533,7 @@
   }), 20000);
   // "Add your class room link": go to the room form on the overview
   document.addEventListener('click', e => {
-    if (e.target.closest('[data-room-jump]')) { sessionStorage.setItem('shifo-room-jump', '1'); if (location.hash === '#overview') window.dispatchEvent(new HashChangeEvent('hashchange')); else location.hash = '#overview'; }
+    if (e.target.closest('[data-room-jump]')) { sessionStorage.setItem('shifo-room-jump', '1'); if (location.hash === '#students') window.dispatchEvent(new HashChangeEvent('hashchange')); else location.hash = '#students'; }
     const more = e.target.closest('[data-uncap]');
     if (more) { const ul = more.previousElementSibling; ul.classList.toggle('open'); more.innerHTML = ul.classList.contains('open') ? L('Kamroq koʻrsatish', 'Свернуть', 'Show fewer') : more.dataset.all; }
   });
@@ -755,6 +761,7 @@
     const isAdmin = roles.includes('admin') || isCeo, isMoney = isAdmin || isManager;        // isAdmin: admin or CEO (everything)
     const isTeacher = isMoney || roles.includes('teacher'), isLimited = isTeacher && !isMoney;  // isTeacher: any staff; isLimited: a teacher only
     const isClinic = isAdmin || roles.includes('clinic');
+    canSetRooms = isMoney;
     if (page === 'teacher' && !isTeacher && !isClinic) { location.replace('student.html'); return; }
     if (page === 'student' && (isTeacher || isClinic)) { location.replace('teacher.html'); return; }
     if (page === 'teacher') {   /* show only the screens this account may use */
@@ -969,14 +976,14 @@
 
     /* ---------------- TEACHER / ADMIN ---------------- */
     if (page === 'teacher' && isTeacher) {
-      let roster = null, board = null, staffList = [], crmHidden = null, inactiveList = [];
+      let roster = null, board = null, staffList = [], crmHidden = null, inactiveList = [], roomsMap = {};
       const getRoster = async () => {
         if (roster) return roster;
         const [r, c, hp] = await Promise.all([fn('students'), isLimited ? api('crm') : null, api('people').catch(() => ({ students: [], staff: [], inactive: [] }))]);
         /* students and teachers added by hand in the CRM */
         const byName = (a, b) => (a.name || a.email).localeCompare(b.name || b.email);
         r.students = (r.students || []).concat(hp.students || []).sort(byName); r.staff = (r.staff || []).concat(hp.staff || []).sort(byName); r.inactive = hp.inactive || [];
-        staffList = r.staff || []; inactiveList = r.inactive || [];
+        staffList = r.staff || []; inactiveList = r.inactive || []; roomsMap = hp.rooms || {};
         crmHidden = c ? c.hidden || [] : [];
         return (roster = r.students.filter(x => !crmHidden.includes(x.id)));   // a teacher sees their own and unassigned students
       };
@@ -1046,19 +1053,6 @@
           }));
         }
         const nw = v.querySelector('.next-wrap'); if (nw) v.prepend(nw);   // the next lesson stays on top
-        if (roles.includes('teacher') || isAdmin) {
-          v.insertAdjacentHTML('beforeend', `<form class="card room-card" style="margin-top:18px" id="room-form"><div class="card-h"><h3>${L('Mening dars xonam', 'Моя комната для занятий', 'My class room')}</h3>${board.room ? `<span class="tag">${I('check')}${L('Saqlangan', 'Сохранено', 'Saved')}</span>` : `<span class="tag warn">${L('Kiritilmagan', 'Не указана', 'Not set')}</span>`}</div>
-            <p class="muted" style="margin:-4px 0 12px;font-size:.9rem">${L('Doimiy Zoom yoki Google Meet havolangiz. Havolasiz darslaringiz shu xonadan foydalanadi: har darsga havola qoʻyish shart emas.', 'Ваша постоянная ссылка Zoom или Google Meet. Ваши занятия без своей ссылки используют её: не нужно добавлять ссылку к каждому занятию.', 'Your permanent Zoom or Google Meet link. Your lessons without their own link use it, so you don’t add a link to every lesson.')}</p>
-            <div class="room-row"><input name="link" type="url" inputmode="url" placeholder="https://zoom.us/j/…" value="${esc(board.room || '')}" aria-label="Class room link"><button class="btn btn-p btn-sm" type="submit">${I('check')}${L('Saqlash', 'Сохранить', 'Save')}</button></div><p class="form-msg"></p></form>`);
-          if (sessionStorage.getItem('shifo-room-jump')) { sessionStorage.removeItem('shifo-room-jump'); const rf = v.querySelector('#room-form'); rf.scrollIntoView({ behavior: 'smooth', block: 'center' }); setTimeout(() => rf.link.focus({ preventScroll: true }), 400); }
-          v.querySelector('#room-form').addEventListener('submit', async e => {
-            e.preventDefault(); const f = e.target, btn = f.querySelector('[type=submit]'), m = f.querySelector('.form-msg'), link = f.link.value.trim();
-            if (link && !/^https:\/\/\S+$/i.test(link)) { m.innerHTML = L('Havola https:// bilan boshlanishi kerak.', 'Ссылка должна начинаться с https://.', 'The link must start with https://.'); m.className = 'form-msg err'; return; }
-            btn.disabled = true;
-            try { const r = await api('room-save', { body: { link } }); board = null; await getBoard(true); toast(L('Xona saqlandi.', 'Комната сохранена.', 'Room saved.')); rerender('overview'); }
-            catch (err) { m.innerHTML = errMsg(err); m.className = 'form-msg err'; btn.disabled = false; }
-          });
-        }
         if (isAdmin) {
           v.insertAdjacentHTML('beforeend', `<div class="card" style="margin-top:18px" id="rv-admin">${loading}</div>`);
           const box = v.querySelector('#rv-admin');
@@ -1146,6 +1140,38 @@
       /* students list + one student's page */
       /* ---------------- CRM ---------------- */
       let crmCache = {}, crmMonth = curMonth(), crmTab = 'students';
+      /* Start class / Finish class, wherever the buttons are */
+      document.addEventListener('click', async e => {
+        const st = e.target.closest('[data-start]'), fin = e.target.closest('[data-finish]');
+        if (!st && !fin) return;
+        const [sid, id] = (st ? st.dataset.start : fin.dataset.finish).split('|');
+        if (!sid || !id) return;
+        if (fin) fin.disabled = true;
+        try {
+          if (st) await api('lesson-start', { body: { student: sid, id } });
+          else { await api('lesson-mark', { body: { student: sid, id, status: 'taught' } }); toast(L('Dars tugadi va “Oʻtildi” deb belgilandi.', 'Урок завершён и отмечен как проведённый.', 'Class finished and marked as taught.')); }
+          board = null; crmCache = {};
+          rerender('overview', 'schedule', 'students');
+        } catch (err) { if (fin) fin.disabled = false; toast(errMsg(err)); }
+      });
+      /* each teacher's class link, set once by the CEO, admin or a manager */
+      const roomForm = t => {
+        const cur = roomsMap[t.id] || '';
+        const p = openDrawer(`${dHead(L('Dars havolasi', 'Ссылка на урок', 'Class link'), esc(t.name || t.email))}
+          <form id="room-form">
+            <p class="muted" style="margin:0 0 14px">${L('Oʻqituvchining doimiy Google Meet havolasini bir marta qoʻying. “Darsni boshlash” shu havolani ochadi, talabalar esa oʻz sahifasidan qoʻshiladi.', 'Вставьте постоянную ссылку Google Meet преподавателя один раз. «Начать урок» открывает её, а студенты входят со своей страницы.', 'Paste the teacher’s permanent Google Meet link once. “Start class” opens it, and students join from their own page.')}</p>
+            <label>Google Meet<input name="link" type="url" inputmode="url" maxlength="500" placeholder="https://meet.google.com/abc-defg-hij" value="${esc(cur)}"></label>
+            <p class="form-msg"></p>
+            <button class="btn btn-p" type="submit">${I('check')}${L('Saqlash', 'Сохранить', 'Save')}</button>
+          </form>`);
+        p.querySelector('form').addEventListener('submit', async e => {
+          e.preventDefault(); const f = e.target, btn = f.querySelector('[type=submit]'), m = f.querySelector('.form-msg'), link = f.link.value.trim();
+          if (link && !/^https:\/\/\S+$/i.test(link)) { m.innerHTML = L('Havola https:// bilan boshlanishi kerak.', 'Ссылка должна начинаться с https://.', 'The link must start with https://.'); m.className = 'form-msg err'; return; }
+          btn.disabled = true;
+          try { await api('room-save', { body: { teacher: t.id, link } }); roster = null; board = null; closeDrawer(); toast(L('Havola saqlandi.', 'Ссылка сохранена.', 'Link saved.')); rerender('students', 'overview'); }
+          catch (err) { m.innerHTML = errMsg(err); m.className = 'form-msg err'; btn.disabled = false; }
+        });
+      };
       const getCrm = async m => crmCache[m] || (crmCache[m] = await api('crm', { params: { month: m, ...(await idsParam()) } }));
       const shiftMonth = (m, d) => { const [y, mo] = m.split('-').map(Number), x = new Date(Date.UTC(y, mo - 1 + d, 15)); return x.toISOString().slice(0, 7); };
       /* ---------- the student funnel: Applied → Reached → Confirmed → Trial done → Payment received → Scheduled ---------- */
@@ -1431,6 +1457,7 @@
       RENDER.students = async v => {
         v.innerHTML = loading;
         let r; try { r = await getRoster(); } catch (e) { v.innerHTML = failed(e); return; }
+        if (sessionStorage.getItem('shifo-room-jump')) openStudent = null;
         if (openStudent && r.some(s => s.id === openStudent)) return studentPage(v, r.find(s => s.id === openStudent));
         const addBtns = isMoney ? `<div class="btn-row"><button type="button" class="btn btn-p btn-sm" data-add-person="student">${I('plus')}${L('Talaba qoʻshish', 'Добавить студента', 'Add a student')}</button><button type="button" class="btn btn-s btn-sm" data-add-person="teacher">${I('plus')}${L('Oʻqituvchi qoʻshish', 'Добавить преподавателя', 'Add a teacher')}</button></div>` : '';
         const bindAdd = () => v.querySelectorAll('[data-add-person]').forEach(b => b.addEventListener('click', () => personForm(b.dataset.addPerson, null, () => RENDER.students(v))));
@@ -1442,12 +1469,19 @@
           <td>${s.manual ? `<span class="tag grey">${L('Loginsiz', 'Без логина', 'No login')}</span>` : s.confirmed ? `<span class="tag">${L('Faol', 'Активен', 'Active')}</span>` : `<span class="tag warn">${L('Taklif yuborilgan', 'Приглашён', 'Invited')}</span>`}</td>
           <td class="go">${I('arrow')}</td></tr>`).join('') || `<tr><td colspan="4" class="muted">${L('Hech kim topilmadi.', 'Никого не найдено.', 'No students match.')}</td></tr>`;
         const gone = isMoney ? inactiveList : [];
+        const tCard = isMoney && staffList.length ? `<div class="card teachers-card" id="teachers-card" style="margin-top:16px"><div class="card-h"><h3>${L('Oʻqituvchilar', 'Преподаватели', 'Teachers')}</h3><span class="muted" style="font-size:.88rem">${L('Doimiy dars havolasi (Google Meet)', 'Постоянная ссылка на урок (Google Meet)', 'Permanent class link (Google Meet)')}</span></div>
+          <ul class="list">${staffList.map(t => { const link = roomsMap[t.id] || ''; return `<li><div class="what"><b>${esc(t.name || t.email)}</b><span style="word-break:break-all">${link ? esc(link.replace(/^https:\/\//, '')) : L('Havola qoʻyilmagan', 'Ссылка не указана', 'No class link yet')}</span></div>
+            <div class="row-act">${link ? '' : `<span class="tag warn">${L('Kerak', 'Нужна', 'Needed')}</span>`}<button type="button" class="btn btn-s btn-sm" data-room-of="${esc(t.id)}">${I('video')}${link ? L('Oʻzgartirish', 'Изменить', 'Change') : L('Havola qoʻyish', 'Указать', 'Add link')}</button>${t.manual ? `<button type="button" class="icon-btn" data-edit-teacher="${esc(t.id)}" aria-label="Edit">${I('edit')}</button>` : ''}</div></li>`; }).join('')}</ul></div>` : '';
         v.innerHTML = `<div class="toolbar"><div class="chipset">${['all', 'b1', 'b2', 'c1'].map(x => `<button type="button" data-f="${x}" aria-pressed="${x === lv}">${x === 'all' ? L('Hammasi', 'Все', 'All') : x.toUpperCase()}</button>`).join('')}</div>
           <label class="search">${I('search')}<input type="search" aria-label="Search"></label>${addBtns}</div>
           <div class="card" style="padding:8px 12px"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${L('Talaba', 'Студент', 'Student')}</th><th>${L('Daraja', 'Уровень', 'Level')}</th><th>${L('Holat', 'Статус', 'Status')}</th><th></th></tr></thead><tbody id="st-body">${rows()}</tbody></table></div></div>
+          ${tCard}
           ${gone.length ? `<details class="card inactive-list" style="margin-top:16px"><summary><b>${L('Nofaol', 'Неактивные', 'Inactive')}</b> <span class="muted">(${gone.length})</span></summary>
             <div class="tbl-wrap"><table class="tbl"><tbody>${gone.map(p => `<tr><td><b>${esc(p.name)}</b>${p.kind === 'teacher' ? ` <span class="tag grey">${L('Oʻqituvchi', 'Преподаватель', 'Teacher')}</span>` : ''}<br><span class="muted">${esc(p.phone || '')}</span></td><td style="text-align:right"><button type="button" class="btn btn-s btn-sm" data-reactivate="${esc(p.id)}">${L('Yana faol qilish', 'Сделать активным', 'Make active')}</button></td></tr>`).join('')}</tbody></table></div></details>` : ''}`;
         bindAdd();
+        v.querySelectorAll('[data-room-of]').forEach(b => b.addEventListener('click', () => roomForm(staffList.find(t => t.id === b.dataset.roomOf))));
+        v.querySelectorAll('[data-edit-teacher]').forEach(b => b.addEventListener('click', () => personForm('teacher', { ...staffList.find(t => t.id === b.dataset.editTeacher), kind: 'teacher' }, () => RENDER.students(v))));
+        if (sessionStorage.getItem('shifo-room-jump')) { sessionStorage.removeItem('shifo-room-jump'); const tc = v.querySelector('#teachers-card'); if (tc) setTimeout(() => tc.scrollIntoView({ behavior: 'smooth', block: 'center' }), 200); }
         v.querySelectorAll('[data-reactivate]').forEach(b => b.addEventListener('click', async () => {
           b.disabled = true; try { await setActive(gone.find(p => p.id === b.dataset.reactivate), true); RENDER.students(v); } catch (e) { b.disabled = false; toast(errMsg(e)); }
         }));
@@ -1495,12 +1529,12 @@
           }
           if (tab === 'lessons') {
             const { next, past } = splitLessons(S.schedule);
-            const actions = l => `<div class="row-act">${startBtn(l)}${unmarked(l) ? markBtns(l) : ''}<button type="button" class="icon-btn" data-edit-lesson="${esc(l.id)}" aria-label="Edit">${I('edit')}</button><button type="button" class="icon-btn" data-del-lesson="${esc(l.id)}" aria-label="Delete">${I('x')}</button></div>`;
+            const actions = l => `<div class="row-act">${startBtn({ ...l, student: s.id })}${unmarked(l) && !l.started ? markBtns(l) : ''}<button type="button" class="icon-btn" data-edit-lesson="${esc(l.id)}" aria-label="Edit">${I('edit')}</button><button type="button" class="icon-btn" data-del-lesson="${esc(l.id)}" aria-label="Delete">${I('x')}</button></div>`;
             const toMark = S.schedule.filter(unmarked).length;
             const TTs = S.timetable && S.timetable.slots && S.timetable.slots.length ? S.timetable : null, nm = nextMonthKey();
             const ttCard = `<div class="card tt-card" style="margin-bottom:18px"><div class="card-h"><h3>${L('Haftalik jadval', 'Расписание на неделю', 'Weekly timetable')}</h3><div class="btn-row">${TTs ? `<button type="button" class="btn btn-p btn-sm" data-tt-next>${I('calendar')}${L(`${esc(monthTxtIn(nm, 'uz'))} darslarini yaratish`, `Создать занятия: ${esc(monthTxtIn(nm, 'ru'))}`, `Create ${esc(monthTxtIn(nm, 'en'))} lessons`)}</button>` : ''}<button type="button" class="btn ${TTs ? 'btn-s' : 'btn-p'} btn-sm" data-tt-edit>${I('edit')}${TTs ? L('Oʻzgartirish', 'Изменить', 'Change') : L('Jadval tuzish', 'Составить расписание', 'Set a timetable')}</button></div></div>
               ${TTs ? `<div class="tt-chips">${ttChips(TTs)}</div><p class="muted" style="margin-top:10px;font-size:.88rem">${L('Vaqt', 'Время', 'Times')}: ${esc(tzName(TTs.tz))}${TTs.teacher ? ' · ' + esc(TTs.teacher.name) : ''}</p>` : `<p class="muted">${L('Kunlar va vaqtni bir marta tanlang: sayt butun oy darslarini yaratadi. Keyin istalgan darsni alohida oʻzgartirish mumkin.', 'Выберите дни и время один раз: сайт создаст занятия на весь месяц. Потом любое занятие можно изменить отдельно.', 'Pick the days and times once: the site creates the whole month’s lessons. You can still change any single lesson afterwards.')}</p>`}</div>`;
-            body = `${next[0] ? `<div style="margin-bottom:18px">${nextCard(next[0], true, '')}</div>` : ''}${ttCard}<div class="card"><div class="card-h"><h3>${L('Keyingi darslar', 'Ближайшие занятия', 'Upcoming lessons')}</h3><button type="button" class="btn btn-p btn-sm" data-add-lesson>${I('calendar')}${L('Dars qoʻshish', 'Добавить занятие', 'Add a lesson')}</button></div>
+            body = `${next[0] ? `<div style="margin-bottom:18px">${nextCard({ ...next[0], student: s.id }, true, '')}</div>` : ''}${ttCard}<div class="card"><div class="card-h"><h3>${L('Keyingi darslar', 'Ближайшие занятия', 'Upcoming lessons')}</h3><button type="button" class="btn btn-p btn-sm" data-add-lesson>${I('calendar')}${L('Dars qoʻshish', 'Добавить занятие', 'Add a lesson')}</button></div>
               ${next.length ? capList(next, l => lessonItem(l, actions(l))) : `<p class="muted">${L('Rejalashtirilgan dars yoʻq.', 'Нет запланированных занятий.', 'No lessons planned.')}</p>`}</div>
               ${past.length ? `<div class="card" style="margin-top:18px"><div class="card-h"><h3>${L('Oʻtgan darslar', 'Прошедшие занятия', 'Past lessons')}</h3>${toMark ? `<span class="tag warn">${toMark} ${L('belgilanmagan', 'не отмечено', 'to mark')}</span>` : ''}</div><ul class="list lessons-past">${past.slice(0, 30).map(l => lessonItem(l, actions(l))).join('')}</ul></div>` : ''}`;
           }

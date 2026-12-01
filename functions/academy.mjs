@@ -235,13 +235,13 @@ export default async (req) => {
 
       if (action === 'people') {
         if (!me.teacher) return fail(403, 'forbidden');
-        const [people, assign] = await Promise.all([store.get('crm/people', { type: 'json' }), getAssign()]);
+        const [people, assign, rooms] = await Promise.all([store.get('crm/people', { type: 'json' }), getAssign(), me.manage ? getRooms() : {}]);
         const all = Object.values(people || {}).filter(p => p && p.id);
         const studentsOut = all.filter(p => p.kind !== 'teacher' && p.active !== false && allowed(p.id, assign))
           .map(p => ({ id: p.id, name: p.name, email: p.email || '', phone: p.phone || '', level: p.level || '', student: true, confirmed: false, manual: true, since: p.since || null, note: p.note || '' }));
         const staffOut = all.filter(p => p.kind === 'teacher' && p.active !== false).map(p => ({ id: p.id, name: p.name, email: p.email || '', phone: p.phone || '', manual: true }));
         const inactive = me.manage ? all.filter(p => p.active === false).map(p => ({ id: p.id, kind: p.kind === 'teacher' ? 'teacher' : 'student', name: p.name, phone: p.phone || '', email: p.email || '', level: p.level || '', since: p.since || null, note: p.note || '', manual: true, inactive: true })) : [];
-        return json(200, { students: studentsOut, staff: staffOut, inactive });
+        return json(200, { students: studentsOut, staff: staffOut, inactive, ...(me.manage ? { rooms } : {}) });   // rooms: each teacher's class link, for the CEO, admin and managers
       }
 
       if (action === 'board') {                       // teacher overview: hand-ins to review, upcoming lessons, lessons to mark
@@ -474,10 +474,12 @@ export default async (req) => {
     if (action === 'room-save') {                     // a teacher's own class room link, used by their lessons without a link
       const link = str(b.link, 500);
       if (link && !/^https:\/\/\S+$/i.test(link)) return fail(400, 'link');
+      const who = b.teacher ? (me.manage && ID.test(b.teacher) ? b.teacher : null) : me.id;   // the CEO, admin or a manager set anyone's
+      if (!who) return fail(403, 'manager');
       const rooms = await getRooms();
-      if (link) rooms[me.id] = link; else delete rooms[me.id];
+      if (link) rooms[who] = link; else delete rooms[who];
       await store.setJSON('crm/rooms', rooms);
-      return json(200, { room: rooms[me.id] || '' });
+      return json(200, { room: rooms[who] || '', teacher: who });
     }
 
     const sid = target(b.student); if (!sid) return fail(400, 'student');
@@ -493,12 +495,23 @@ export default async (req) => {
       return json(200, { teacher: ASSIGN[sid] || null });
     }
 
+    if (action === 'lesson-start') {                  // Start class: the teacher opened the class room
+      const list = await read(sid, 'schedule');
+      const l = list.find(x => x.id === b.id); if (!l) return fail(404, 'lesson');
+      if (me.limited && l.teacher && l.teacher.id !== me.id) return fail(403, 'not_your_lesson');
+      if (!l.started) l.started = { by: me.name || me.email, at: new Date().toISOString() };
+      if (!l.teacher) l.teacher = ASSIGN[sid] || (me.limited ? { id: me.id, name: me.name || me.email } : null);
+      await write(sid, 'schedule', list);
+      return json(200, { schedule: await shown(list) });
+    }
+
     if (action === 'lesson-mark') {                   // after the lesson: taught, late cancel / no-show, cancelled in time
       if (!STATUSES.includes(b.status)) return fail(400, 'status');
       const list = await read(sid, 'schedule');
       const l = list.find(x => x.id === b.id); if (!l) return fail(404, 'lesson');
       if (me.limited && l.teacher && l.teacher.id !== me.id) return fail(403, 'not_your_lesson');
       l.status = b.status; l.marked = { by: me.name || me.email, at: new Date().toISOString() };
+      if (b.status === 'taught' && l.started && !l.finished) l.finished = l.marked.at;   // Finish class
       if (!l.teacher) l.teacher = ASSIGN[sid] || (me.limited ? { id: me.id, name: me.name || me.email } : null);
       await write(sid, 'schedule', list);
       return json(200, { schedule: await shown(list) });
