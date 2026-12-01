@@ -49,8 +49,13 @@ exports.handler = async (event, context) => {
       try {
         connectLambda(event);
         /* default (eventual) consistency: strong reads are not available to this kind of function */
-        const assign = (await getStore({ name: 'academy' }).get('crm/assign', { type: 'json' })) || {};
-        return json(200, { students: students.filter(s => !assign[s.id] || assign[s.id].id === user.sub), staff });
+        const st = getStore({ name: 'academy' });
+        const [assign, ppl] = await Promise.all([st.get('crm/assign', { type: 'json' }), st.get('crm/people', { type: 'json' })]);
+        /* a CRM teacher who got a login with the same email keeps the CRM id */
+        const mail = String(user.email || '').toLowerCase();
+        const rec = Object.values(ppl || {}).find(p => p && p.kind === 'teacher' && p.active !== false && String(p.email || '').trim().toLowerCase() === mail);
+        const myId = rec ? rec.id : user.sub;
+        return json(200, { students: students.filter(s => !(assign || {})[s.id] || assign[s.id].id === myId), staff });
       } catch (e) { console.error('assign', e); }
     }
     /* students and teachers added by hand in the CRM come from /api/academy?action=people */

@@ -112,7 +112,7 @@ async function whoIs(req) {
     const u = await res.json();
     const roles = ((u.app_metadata && u.app_metadata.roles) || []).map(r => String(r).toLowerCase().trim());
     const admin = roles.includes('admin') || roles.includes('ceo');
-    return { id: u.id, roles, admin, teacher: admin || roles.includes('teacher') || roles.includes('manager'), limited: !admin && !roles.includes('manager') && roles.includes('teacher'), level: ['c1', 'b2', 'b1'].find(l => roles.includes(l)) || 'b1' };
+    return { id: u.id, email: u.email || "", roles, admin, teacher: admin || roles.includes('teacher') || roles.includes('manager'), limited: !admin && !roles.includes('manager') && roles.includes('teacher'), level: ['c1', 'b2', 'b1'].find(l => roles.includes(l)) || 'b1' };
   } catch (e) { return null; }
 }
 
@@ -201,6 +201,12 @@ export default async (req) => {
   if (!me) return fail(401, 'login');
   const url = new URL(req.url), q = Object.fromEntries(url.searchParams), action = q.action || '';
   const store = getStore({ name: 'academy', consistency: 'strong' });
+  /* a teacher added by hand in the CRM who later gets a login (same email) keeps their CRM id: their students, lessons and class link stay theirs */
+  if (me.teacher && me.email) {
+    const ppl = (await store.get('crm/people', { type: 'json' })) || {}, mail = String(me.email).toLowerCase();
+    const rec = Object.values(ppl).find(p => p && p.kind === 'teacher' && p.active !== false && String(p.email || '').trim().toLowerCase() === mail);
+    if (rec) { me.loginId = me.id; me.id = rec.id; if (!me.name) me.name = rec.name; }
+  }
   const read = async sid => (await store.get(`s/${sid}/speaking`, { type: 'json' })) || [];
   const write = (sid, list) => store.setJSON(`s/${sid}/speaking`, list.slice(0, 200));
   /* a plain teacher reaches only students assigned to them, or not yet assigned (CRM, set by managers) */

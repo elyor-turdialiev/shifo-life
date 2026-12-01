@@ -990,14 +990,14 @@
         const [r, c, hp] = await Promise.all([fn('students'), isLimited ? api('crm') : null, api('people').catch(() => ({ students: [], staff: [], inactive: [] }))]);
         /* students and teachers added by hand in the CRM */
         const byName = (a, b) => (a.name || a.email).localeCompare(b.name || b.email);
-        r.students = (r.students || []).concat(hp.students || []).sort(byName); r.staff = (r.staff || []).concat(hp.staff || []).sort(byName); r.inactive = hp.inactive || [];
+        r.students = (r.students || []).concat(hp.students || []).sort(byName); if (hp.self) ME_ID = hp.self; const crmMails = new Set((hp.staff || []).map(t => String(t.email || '').trim().toLowerCase()).filter(Boolean)); r.staff = (r.staff || []).filter(t => !crmMails.has(String(t.email || '').toLowerCase())).concat(hp.staff || []).sort(byName);   /* a CRM teacher who got a login is listed once, under the CRM record */ r.inactive = hp.inactive || [];
         staffList = r.staff || []; inactiveList = r.inactive || []; roomsMap = hp.rooms || {};
         crmHidden = c ? c.hidden || [] : [];
         return (roster = r.students.filter(x => !crmHidden.includes(x.id)));   // a teacher sees their own and unassigned students
       };
       // the teacher's student list (Netlify Identity) goes along, so every student's lessons are found
       const idsParam = async () => { try { return { ids: (await getRoster()).map(x => x.id).join(',') }; } catch (e) { return {}; } };
-      const getBoard = async (fresh) => (!fresh && board) || (board = await api('board', { params: await idsParam() }));
+      const getBoard = async (fresh) => (!fresh && board) || (board = await api('board', { params: await idsParam() }), board.self && (ME_ID = board.self), board);
       const who = id => { const s = (roster || []).find(x => x.id === id); return s ? (s.name || s.email) : ''; };
       const setCounts = () => document.querySelectorAll('[data-review-count]').forEach(c => { const n = board ? board.review.filter(h => !h.review).length : 0; c.textContent = n; c.hidden = !n; });
       Promise.all([getRoster(), getBoard()]).then(setCounts).catch(() => {});

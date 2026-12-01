@@ -137,6 +137,12 @@ export default async (req) => {
 
   const me = await whoIs(req);
   if (!me) return fail(401, 'login');
+  /* a teacher added by hand in the CRM who later gets a login (same email) keeps their CRM id: their students, lessons and class link stay theirs */
+  if (me.teacher && me.email) {
+    const ppl = (await store.get('crm/people', { type: 'json' })) || {}, mail = String(me.email).toLowerCase();
+    const rec = Object.values(ppl).find(p => p && p.kind === 'teacher' && p.active !== false && String(p.email || '').trim().toLowerCase() === mail);
+    if (rec) { me.loginId = me.id; me.id = rec.id; if (!me.name) me.name = rec.name; }
+  }
 
   const read = async (sid, kind) => (await store.get(`s/${sid}/${kind}`, { type: 'json' })) || [];
   const write = (sid, kind, list) => store.setJSON(`s/${sid}/${kind}`, list);
@@ -241,7 +247,7 @@ export default async (req) => {
           .map(p => ({ id: p.id, name: p.name, email: p.email || '', phone: p.phone || '', level: p.level || '', student: true, confirmed: false, manual: true, since: p.since || null, note: p.note || '' }));
         const staffOut = all.filter(p => p.kind === 'teacher' && p.active !== false).map(p => ({ id: p.id, name: p.name, email: p.email || '', phone: p.phone || '', manual: true }));
         const inactive = me.manage ? all.filter(p => p.active === false).map(p => ({ id: p.id, kind: p.kind === 'teacher' ? 'teacher' : 'student', name: p.name, phone: p.phone || '', email: p.email || '', level: p.level || '', since: p.since || null, note: p.note || '', manual: true, inactive: true })) : [];
-        return json(200, { students: studentsOut, staff: staffOut, inactive, ...(me.manage ? { rooms } : {}) });   // rooms: each teacher's class link, for the CEO, admin and managers
+        return json(200, { students: studentsOut, staff: staffOut, inactive, self: me.id, ...(me.manage ? { rooms } : {}) });   // rooms: each teacher's class link, for the CEO, admin and managers
       }
 
       if (action === 'board') {                       // teacher overview: hand-ins to review, upcoming lessons, lessons to mark
@@ -261,7 +267,7 @@ export default async (req) => {
         lessons.sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
         toMark.sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
         review.sort((a, b) => Date.parse(b.submission.at) - Date.parse(a.submission.at));
-        return json(200, { review, lessons: lessons.slice(0, 50), toMark: toMark.slice(0, 50), room: rooms[me.id] || '' });
+        return json(200, { review, lessons: lessons.slice(0, 50), toMark: toMark.slice(0, 50), room: rooms[me.id] || '', self: me.id });
       }
 
       if (action === 'leads') {                       // the funnel: CEO, admin, account managers
