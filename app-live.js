@@ -797,19 +797,19 @@
         const { next } = splitLessons(D.schedule), todo = D.homework.filter(h => hwState(h) === 'todo');
         const fb = D.homework.find(h => h.review);
         const due = (D.payments || []).find(p => p.status !== 'paid');
-        v.innerHTML = `<div class="grid g21">
+        const payBar = due ? `<a class="pay-due${due.status === 'overdue' ? ' late' : ''}" href="#payments">${I('wallet')}<span><b>${monthFmt(due.month)}: ${due.status === 'overdue' ? L('toʻlov muddati oʻtgan', 'оплата просрочена', 'payment overdue') : L('toʻlov kutilmoqda', 'ожидается оплата', 'payment due')}</b> ${L('Batafsil', 'Подробнее', 'See details')}</span>${I('arrow')}</a>` : '';
+        v.innerHTML = `${payBar}<div class="grid g21">
           <div class="card hello"><svg class="bg"><use href="#mark-light"/></svg>
             <h2>${L('Salom', 'Здравствуйте', 'Hello')}, ${esc(name.split(' ')[0])}!</h2>
-            <p>${next[0] ? `${L('Keyingi dars', 'Следующее занятие', 'Next lesson')}: ${dayFmt(new Date(next[0].start))}, ${timeFmt(new Date(next[0].start))}` : (level ? L(`Sizning darajangiz: ${level.toUpperCase()}`, `Ваш уровень: ${level.toUpperCase()}`, `Your level: ${level.toUpperCase()}`) : '')}</p>
+            <p>${level ? L(`Sizning darajangiz: ${level.toUpperCase()}`, `Ваш уровень: ${level.toUpperCase()}`, `Your level: ${level.toUpperCase()}`) : L('Kursingiz, darslaringiz va vazifalaringiz shu yerda.', 'Здесь ваш курс, занятия и задания.', 'Your course, lessons and homework are here.')}</p>
             <div class="actions"><a class="btn btn-w" href="#course">${I('book')}${last ? L('Davom ettirish', 'Продолжить', 'Continue the course') : L('Kursni ochish', 'Открыть курс', 'Open my course')}</a><a class="btn btn-ghost" href="#schedule">${I('calendar')}${L('Jadval', 'Расписание', 'Schedule')}</a></div></div>
-          <div class="card kpi"><p class="k">${I('edit')}${L('Uy vazifasi', 'Домашка', 'Homework')}</p><b>${todo.length}</b><small>${L('topshirish kerak', 'нужно сдать', 'to hand in')}</small>
-            ${due ? `<div class="callout" style="margin-top:16px">${I('wallet')}<span>${monthFmt(due.month)}: ${due.status === 'overdue' ? L('toʻlov muddati oʻtgan', 'оплата просрочена', 'payment overdue') : L('toʻlov kutilmoqda', 'ожидается оплата', 'payment due')}</span></div>` : ''}</div>
+          <div class="card kpi"><p class="k">${I('edit')}${L('Uy vazifasi', 'Домашка', 'Homework')}</p><b>${todo.length}</b><small>${L('topshirish kerak', 'нужно сдать', 'to hand in')}</small></div>
         </div>
         ${next[0] ? `<div style="margin-top:18px">${nextCard(next[0], false, '')}</div>` : ''}
         <div style="margin-top:18px">${packageCard(D.balance, L('Mening paketim', 'Мой пакет', 'My package'))}</div>
         <div class="grid g2 ov-pair" style="margin-top:18px">
           <div class="card"><div class="card-h"><h3>${L('Keyingi darslar', 'Ближайшие занятия', 'Next lessons')}</h3><a class="link" href="#schedule">${L('Hammasi', 'Все', 'See all')}${I('arrow')}</a></div>
-            ${next.length ? `<ul class="list">${next.slice(0, 3).map(l => lessonItem(l)).join('')}</ul>` : `<p class="muted">${L('Hozircha rejalashtirilgan dars yoʻq.', 'Пока нет запланированных занятий.', 'No lessons planned yet.')}</p>`}</div>
+            ${next.length > 1 ? `<ul class="list">${next.slice(1, 4).map(l => lessonItem(l)).join('')}</ul>` : `<p class="muted">${next.length ? L('Keyingi darsdan keyin hozircha dars yoʻq.', 'После следующего занятия пока ничего нет.', 'Nothing planned after the next lesson yet.') : L('Hozircha rejalashtirilgan dars yoʻq.', 'Пока нет запланированных занятий.', 'No lessons planned yet.')}</p>`}</div>
           <div class="card"><div class="card-h"><h3>${L('Uy vazifasi', 'Домашнее задание', 'Homework')}</h3><a class="link" href="#homework">${L('Hammasi', 'Все', 'See all')}${I('arrow')}</a></div>
             ${todo.length ? todo.slice(0, 3).map(h => `<div class="hwi slim"><span class="ico">${I('edit')}</span><div><b>${esc(h.title)}</b><span class="meta">${dueText(h)}</span></div>${HWTAG.todo}</div>`).join('') : `<p class="muted">${L('Topshirilmagan vazifa yoʻq.', 'Несданных заданий нет.', 'Nothing to hand in.')}</p>`}
             ${fb ? `<p style="margin:18px 0 8px;font-weight:600;color:var(--ink);font-size:.95rem">${L('Oxirgi izoh', 'Последний отзыв', 'Latest feedback')}</p><div class="hwi slim"><span class="ico">${I('check')}</span><div><b>${esc(fb.title)}</b><span class="meta">${esc((fb.review.feedback || '').slice(0, 140))}</span></div>${fb.review.score ? `<span class="score">${fb.review.score}/10</span>` : ''}</div>` : ''}</div>
@@ -1027,18 +1027,53 @@
         });
       }
 
+      /* Today: new applications, open payments, unmarked lessons by teacher, students without a teacher or login, teachers without a link */
+      const paintToday = async box => {
+        let crm = null, leads = [];
+        try { [crm, leads] = await Promise.all([api('crm', { params: { month: curMonth(), ...(await idsParam()) } }), api('leads').then(r => r.leads || []).catch(() => [])]); }
+        catch (e) { box.innerHTML = box.querySelector('.card-h').outerHTML + failed(e); return; }
+        const rows = crm.rows || {}, list = roster || [];
+        const fresh = leads.filter(x => x.stage === 'applied').length;
+        const vals = Object.values(rows);
+        const open = vals.filter(r => r.pay && !r.pay.prepaid && ['due', 'overdue', 'partial'].includes(r.pay.status)).length;
+        const nopkg = list.filter(s => rows[s.id] && !rows[s.id].pay).length;
+        const unmarked = {}; vals.forEach(r => { if (r.toMark) { const n = (r.teacher && r.teacher.name) || L('Tayinlanmagan', 'Без преподавателя', 'No teacher'); unmarked[n] = (unmarked[n] || 0) + r.toMark; } });
+        const um = Object.entries(unmarked).sort((a, b) => b[1] - a[1]), umN = um.reduce((a, x) => a + x[1], 0);
+        const noT = list.filter(s => !(s.teacher && s.teacher.id)).length, noLogin = list.filter(s => s.manual && !s.login).length;
+        const noLink = staffList.filter(t => !roomsMap[t.id]);
+        const item = (n, icon, text, href, act) => n ? `<li><span class="t-n">${n}</span><div class="what"><b>${text}</b></div><a class="btn btn-s btn-sm" href="${href}"${act ? ` data-today="${act}"` : ''}>${L('Ochish', 'Открыть', 'Open')}${I('arrow')}</a></li>` : '';
+        const items = [
+          item(fresh, 'filter', L('yangi ariza', 'новых заявок', 'new applications'), '#leads'),
+          item(open, 'wallet', L('ochiq toʻlov (shu oy)', 'неоплаченных счетов (этот месяц)', 'open payments this month'), '#crm'),
+          item(nopkg, 'wallet', L('talabada shu oy paket yoʻq', 'студентов без пакета в этом месяце', 'students with no package this month'), '#crm'),
+          umN ? `<li><span class="t-n">${umN}</span><div class="what"><b>${L('belgilanmagan dars', 'неотмеченных занятий', 'lessons not marked')}</b><span>${um.map(([n, c]) => `${esc(n)} ${c}`).join(' · ')}</span></div><a class="btn btn-s btn-sm" href="#crm">${L('Ochish', 'Открыть', 'Open')}${I('arrow')}</a></li>` : '',
+          item(noT, 'users', L('talabaga oʻqituvchi tayinlanmagan', 'студентов без преподавателя', 'students without a teacher'), '#students', 'noteacher'),
+          item(noLogin, 'user', L('talabada login yoʻq', 'студентов без логина', 'students without a login'), '#students', 'all'),
+          noLink.length ? `<li><span class="t-n">${noLink.length}</span><div class="what"><b>${L('oʻqituvchida dars havolasi yoʻq', 'преподавателей без ссылки на урок', 'teachers without a class link')}</b><span>${noLink.map(t => esc(t.name || t.email)).join(' · ')}</span></div><a class="btn btn-s btn-sm" href="#students" data-today="links">${L('Ochish', 'Открыть', 'Open')}${I('arrow')}</a></li>` : ''
+        ].filter(Boolean);
+        const head = box.querySelector('.card-h').outerHTML;
+        box.innerHTML = head + (items.length ? `<ul class="list today-list">${items.join('')}</ul>` : `<p class="muted">${L('Hammasi joyida.', 'Всё в порядке.', 'All clear.')}</p>`);
+        box.querySelectorAll('[data-today]').forEach(a => a.addEventListener('click', () => {
+          const k = a.dataset.today; openStudent = null; rendered.students = false;
+          if (k === 'noteacher') sessionStorage.setItem('shifo-tf', 'none'); else if (k === 'all') sessionStorage.setItem('shifo-tf', 'all');
+          if (k === 'links') sessionStorage.setItem('shifo-room-jump', '1');
+        }));
+      };
       RENDER.overview = async v => {
         v.innerHTML = loading;
         try { await Promise.all([getRoster(), getBoard()]); } catch (e) { v.innerHTML = failed(e); return; }
         const waiting = board.review.filter(h => !h.review), week = board.lessons.filter(l => Date.parse(l.start) < Date.now() + 7 * 864e5);
-        v.innerHTML = `<div class="grid g21">
-          <div class="card hello"><svg class="bg"><use href="#mark-light"/></svg>
+        const myRoom = board.room || '';
+        /* the teacher's own permanent class link; a manager who does not teach sees none */
+        const roomLine = myRoom ? `<p class="hello-link">${I('video')}<span>${L('Dars havolangiz', 'Ваша ссылка на урок', 'Your class link')}: <b>${esc(myRoom.replace(/^https:\/\//, ''))}</b></span><button type="button" class="btn btn-ghost btn-sm" data-copy-myroom>${L('Nusxalash', 'Копировать', 'Copy')}</button></p>`
+          : !isMoney ? `<p class="hello-link">${I('video')}<span>${L('Dars havolangiz hali qoʻyilmagan: administratorga yozing.', 'Ссылка на урок ещё не указана: напишите администратору.', 'Your class link isn’t set yet: ask the admin.')}</span></p>` : '';
+        v.innerHTML = `<div class="card hello"><svg class="bg"><use href="#mark-light"/></svg>
             <h2>${L('Xayrli kun', 'Добрый день', 'Good day')}, ${esc(name.split(' ')[0])}!</h2>
             <p>${L('Talabalaringiz, darslar va uy vazifalari shu yerda.', 'Здесь ваши студенты, занятия и домашние задания.', 'Your students, lessons and homework are here.')}</p>
+            ${roomLine}
             <div class="actions"><a class="btn btn-w" href="#students">${I('users')}${L('Talabalar', 'Студенты', 'Students')}</a><a class="btn btn-ghost" href="#course">${I('book')}${L('Oʻqituvchi kitobi', 'Книга преподавателя', 'Teacher Edition')}</a></div></div>
+        <div class="grid g4 kpis" style="margin-top:18px">
           <div class="card kpi"><p class="k">${I('edit')}${L('Tekshirish kerak', 'Ждут проверки', 'To review')}</p><b>${waiting.length}</b><small>${L('topshirilgan ish', 'сданных работ', 'hand-ins')}</small></div>
-        </div>
-        <div class="grid g3" style="margin-top:18px">
           <div class="card kpi"><p class="k">${I('users')}${L('Talabalar', 'Студенты', 'Students')}</p><b>${roster.length}</b><small>${L('jami', 'всего', 'in total')}</small></div>
           <div class="card kpi"><p class="k">${I('calendar')}${L('Shu hafta', 'На этой неделе', 'This week')}</p><b>${week.length}</b><small>${L('dars', 'занятий', 'lessons')}</small></div>
           <div class="card kpi"><p class="k">${I('check')}${L('Tekshirilgan', 'Проверено', 'Reviewed')}</p><b>${board.review.length - waiting.length}</b><small>${L('ish', 'работ', 'hand-ins')}</small></div>
@@ -1063,7 +1098,13 @@
             catch (e) { b.disabled = false; toast(errMsg(e)); }
           }));
         }
+        if (isMoney) {   /* the CEO, admin and managers: what needs attention across the school */
+          v.insertAdjacentHTML('afterbegin', `<div class="card today" id="today-card" style="margin-bottom:18px"><div class="card-h"><h3>${L('Bugun', 'Сегодня', 'Today')}</h3><span class="muted" style="font-size:.88rem">${L('Eʼtibor talab qiladi', 'Требует внимания', 'Needs attention')}</span></div>${loading}</div>`);
+          paintToday(v.querySelector('#today-card'));
+        }
         const nw = v.querySelector('.next-wrap'); if (nw) v.prepend(nw);   // the next lesson stays on top
+        const cp = v.querySelector('[data-copy-myroom]');
+        if (cp) cp.addEventListener('click', async () => { try { await navigator.clipboard.writeText(myRoom); toast(L('Havola nusxalandi.', 'Ссылка скопирована.', 'Link copied.')); } catch (e) { toast(esc(myRoom)); } });
         if (isAdmin) {
           v.insertAdjacentHTML('beforeend', `<div class="card" style="margin-top:18px" id="rv-admin">${loading}</div>`);
           const box = v.querySelector('#rv-admin');

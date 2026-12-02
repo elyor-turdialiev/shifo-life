@@ -787,3 +787,17 @@ button.link{background:none;border:0;padding:0;font:inherit;font-weight:600;curs
 /* long lesson lists: first 5, then "Show all" */
 .list.capped:not(.open) > li:nth-child(n+6){display:none}
 .show-all{margin-top:12px;font-size:.93rem}
+
+/* overview: teacher's own link, Today card, student payment bar */
+.hello .hello-link{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:14px 0 0;font-size:.92rem;opacity:.95}
+.hello .hello-link .ic{width:18px;height:18px;flex:none}
+.hello .hello-link > span{flex:1 1 200px;min-width:0}
+.hello .hello-link b{word-break:break-all}
+.today .today-list li{display:grid!important;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px}
+.today .today-list li .what{min-width:0}
+.today .today-list li > .btn{grid-column:auto!important;margin:0}
+.today .t-n{min-width:40px;height:40px;border-radius:12px;background:var(--rose,#f6e7ea);color:var(--garnet,#8b1e3f);display:grid;place-items:center;font-weight:700;font-size:1.05rem;flex:none}
+.pay-due{display:flex;align-items:center;gap:12px;margin-bottom:18px;padding:14px 16px;border-radius:14px;background:#fdf3e1;color:#7a4b00;text-decoration:none;border:1px solid #f3dfb5}
+.pay-due.late{background:#fbebeb;color:#8a1f1f;border-color:#f1caca}
+.pay-due > .ic{width:20px;height:20px;flex:none}.pay-due > span{flex:1}.pay-due b{margin-right:6px}
+.kpis .kpi b{font-size:1.7rem}
