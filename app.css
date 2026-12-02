@@ -148,6 +148,11 @@ body.app{background:#FBF8F8}
 .chipset button{font:inherit;font-size:.88rem;font-weight:600;border:1px solid var(--line);background:#fff;color:var(--muted);padding:7px 14px;border-radius:999px;cursor:pointer}
 .chipset button[aria-pressed="true"]{background:var(--ink);color:#fff;border-color:var(--ink)}
 .search{position:relative;min-width:240px}
+.t-filter{position:relative;display:flex;align-items:center}
+.t-filter .ic{position:absolute;left:12px;width:18px;height:18px;color:var(--muted);pointer-events:none}
+.t-filter select{padding:10px 34px 10px 38px;background-color:#fff;min-width:200px}
+button.t-count{border:0;cursor:pointer;font:inherit;font-size:.78rem;margin-left:6px;vertical-align:middle}
+button.t-count:hover,button.t-count:focus-visible{filter:brightness(.95);outline:2px solid var(--garnet,#8b1e3f);outline-offset:1px}
 .search .ic{position:absolute;left:12px;top:50%;transform:translateY(-50%);width:18px;height:18px;color:var(--muted)}
 .search input{padding:10px 12px 10px 38px;background:#fff}
 

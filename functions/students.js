@@ -20,9 +20,21 @@ exports.handler = async (event, context) => {
   /* Create login: the CEO, admin or a manager makes a student's account with a temporary password.
      It is active at once (no invite or confirmation email); the student's CRM record is matched by the same email. */
   if (event.httpMethod === 'POST') {
-    if (!['admin', 'ceo', 'manager'].some(r => roles.includes(r))) return json(403, { error: 'forbidden' });
     let b = {}; try { b = JSON.parse(event.body || '{}'); } catch (e) {}
     const email = String(b.email || '').trim().toLowerCase(), password = String(b.password || ''), name = String(b.name || '').trim().slice(0, 100);
+    /* the CEO, admin or a manager: any student; a teacher: only a CRM student assigned to them (the email must be that student's) */
+    if (!['admin', 'ceo', 'manager'].some(r => roles.includes(r))) {
+      try {
+        connectLambda(event);
+        const st = getStore({ name: 'academy' });
+        const [assign, ppl] = await Promise.all([st.get('crm/assign', { type: 'json' }), st.get('crm/people', { type: 'json' })]);
+        const all = Object.values(ppl || {}).filter(p => p && p.active !== false), mine = String(user.email || '').toLowerCase();
+        const meRec = all.find(p => p.kind === 'teacher' && String(p.email || '').trim().toLowerCase() === mine);
+        const myId = meRec ? meRec.id : user.sub;
+        const stu = all.find(p => p.kind !== 'teacher' && String(p.email || '').trim().toLowerCase() === email);
+        if (!stu || !(assign || {})[stu.id] || assign[stu.id].id !== myId) return json(403, { error: 'not_your_student' });
+      } catch (e) { return json(403, { error: 'forbidden' }); }
+    }
     const level = ['b1', 'b2', 'c1'].includes(b.level) ? b.level : '';
     if (!/^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/.test(email)) return json(400, { error: 'email' });
     if (password.length < 8 || password.length > 72) return json(400, { error: 'short' });

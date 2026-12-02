@@ -245,10 +245,11 @@ export default async (req) => {
         const [people, assign, rooms] = await Promise.all([store.get('crm/people', { type: 'json' }), getAssign(), me.manage ? getRooms() : {}]);
         const all = Object.values(people || {}).filter(p => p && p.id);
         const studentsOut = all.filter(p => p.kind !== 'teacher' && p.active !== false && allowed(p.id, assign))
-          .map(p => ({ id: p.id, name: p.name, email: p.email || '', phone: p.phone || '', level: p.level || '', student: true, confirmed: false, manual: true, since: p.since || null, note: p.note || '' }));
+          .map(p => ({ id: p.id, name: p.name, email: p.email || '', phone: p.phone || '', level: p.level || '', student: true, confirmed: false, manual: true, since: p.since || null, note: p.note || '', teacher: assign[p.id] || null }));
         const staffOut = all.filter(p => p.kind === 'teacher' && p.active !== false).map(p => ({ id: p.id, name: p.name, email: p.email || '', phone: p.phone || '', manual: true }));
         const inactive = me.manage ? all.filter(p => p.active === false).map(p => ({ id: p.id, kind: p.kind === 'teacher' ? 'teacher' : 'student', name: p.name, phone: p.phone || '', email: p.email || '', level: p.level || '', since: p.since || null, note: p.note || '', manual: true, inactive: true })) : [];
-        return json(200, { students: studentsOut, staff: staffOut, inactive, self: me.id, ...(me.manage ? { rooms } : {}) });   // rooms: each teacher's class link, for the CEO, admin and managers
+        const assignOut = Object.fromEntries(Object.entries(assign || {}).filter(([sid]) => allowed(sid, assign)));   // every visible student's teacher, login students too
+        return json(200, { students: studentsOut, staff: staffOut, inactive, self: me.id, assign: assignOut, ...(me.manage ? { rooms } : {}) });   // rooms: each teacher's class link, for the CEO, admin and managers
       }
 
       if (action === 'board') {                       // teacher overview: hand-ins to review, upcoming lessons, lessons to mark
