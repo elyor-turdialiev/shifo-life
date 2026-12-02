@@ -990,7 +990,10 @@
         const [r, c, hp] = await Promise.all([fn('students'), isLimited ? api('crm') : null, api('people').catch(() => ({ students: [], staff: [], inactive: [] }))]);
         /* students and teachers added by hand in the CRM */
         const byName = (a, b) => (a.name || a.email).localeCompare(b.name || b.email);
-        r.students = (r.students || []).concat(hp.students || []).sort(byName); if (hp.self) ME_ID = hp.self; const crmMails = new Set((hp.staff || []).map(t => String(t.email || '').trim().toLowerCase()).filter(Boolean)); r.staff = (r.staff || []).filter(t => !crmMails.has(String(t.email || '').toLowerCase())).concat(hp.staff || []).sort(byName);   /* a CRM teacher who got a login is listed once, under the CRM record */ r.inactive = hp.inactive || [];
+        /* a CRM student who got a login (same email) is listed once, under the CRM record, marked as having a login */
+        const logins = new Map((r.students || []).map(u => [String(u.email || '').toLowerCase(), u]));
+        (hp.students || []).forEach(m => { const u = m.email && logins.get(String(m.email).trim().toLowerCase()); if (u) { m.login = true; m.confirmed = u.confirmed; m.lastLogin = u.lastLogin; m.level = m.level || u.level; logins.delete(String(m.email).trim().toLowerCase()); } });
+        r.students = [...logins.values()].concat(hp.students || []).sort(byName); if (hp.self) ME_ID = hp.self; const crmMails = new Set((hp.staff || []).map(t => String(t.email || '').trim().toLowerCase()).filter(Boolean)); r.staff = (r.staff || []).filter(t => !crmMails.has(String(t.email || '').toLowerCase())).concat(hp.staff || []).sort(byName);   /* a CRM teacher who got a login is listed once, under the CRM record */ r.inactive = hp.inactive || [];
         staffList = r.staff || []; inactiveList = r.inactive || []; roomsMap = hp.rooms || {};
         crmHidden = c ? c.hidden || [] : [];
         return (roster = r.students.filter(x => !crmHidden.includes(x.id)));   // a teacher sees their own and unassigned students
@@ -1112,7 +1115,7 @@
         drawInbox = () => {
           if (!ul.isConnected) return;
           const th = sid => inboxThreads.find(t => t.student === sid);
-          const people = roster.filter(st => !st.manual && (!find || `${st.name} ${st.email}`.toLowerCase().includes(find)))
+          const people = roster.filter(st => (!st.manual || st.login) && (!find || `${st.name} ${st.email}`.toLowerCase().includes(find)))
             .sort((a, b) => { const A = th(a.id), B = th(b.id); return A && B ? B.at.localeCompare(A.at) : A ? -1 : B ? 1 : (a.name || a.email).localeCompare(b.name || b.email); });
           ul.innerHTML = people.map(st => { const t = th(st.id); return `<li><button type="button" class="inbox-i${chatStudent === st.id ? ' on' : ''}${t && t.unread ? ' unread' : ''}" data-chat="${esc(st.id)}"><span class="avatar">${esc(initials(st.name || st.email))}</span>
             <span class="ii-t"><b>${esc(st.name || st.email)}</b><small>${t ? `${t.from === 'staff' ? esc(t.by || '') + ': ' : ''}${esc(t.text)}` : L('Hali xabar yoʻq', 'Сообщений пока нет', 'No messages yet')}</small></span>
@@ -1455,6 +1458,37 @@
           } catch (err) { btn.disabled = false; const m = p.querySelector('.form-msg'); m.innerHTML = errMsg(err); m.className = 'form-msg err'; }
         });
       };
+      /* Create login: an account with a temporary password, active at once; the student's CRM record stays theirs (same email) */
+      const loginForm = (P, after) => {
+        const p = openDrawer(`${dHead(L('Login yaratish', 'Создать логин', 'Create login'), esc(P.name || ''))}
+          ${P.email ? `<form id="login-make-form">
+            <label>Email<input name="email" type="email" value="${esc(P.email)}" readonly></label>
+            <div class="row2"><label>${L('Daraja', 'Уровень', 'Level')}<select name="level"><option value="">—</option>${['b1', 'b2', 'c1'].map(l => `<option value="${l}"${P.level === l ? ' selected' : ''}>${l.toUpperCase()}</option>`).join('')}</select></label>
+            <label>${L('Vaqtinchalik parol', 'Временный пароль', 'Temporary password')}<input name="password" type="text" minlength="8" maxlength="72" autocomplete="off" required></label></div>
+            <p class="note">${L('Hisob darhol ishlaydi, tasdiqlash xati yuborilmaydi. Email va parolni talabaga oʻzingiz yuboring; u parolni “Parolni unutdingizmi?” orqali oʻzgartira oladi.', 'Аккаунт работает сразу, письмо подтверждения не отправляется. Отправьте email и пароль студенту сами; пароль можно сменить через «Забыли пароль?».', 'The account works at once; no confirmation email is sent. Send the student the email and password yourself; they can change it with “Forgot password?”.')}</p>
+            <p class="form-msg"></p>
+            <button class="btn btn-p" type="submit">${I('check')}${L('Login yaratish', 'Создать логин', 'Create login')}</button>
+          </form>` : `<p class="muted">${L('Avval talabaning emailini qoʻshing (“Oʻzgartirish”).', 'Сначала добавьте email студента («Изменить»).', 'Add the student’s email first (“Edit”).')}</p>`}`);
+        const f = p.querySelector('#login-make-form'); if (!f) return;
+        f.addEventListener('submit', async e => {
+          e.preventDefault(); const btn = f.querySelector('[type=submit]'), m = f.querySelector('.form-msg');
+          if (f.password.value.length < 8) { m.innerHTML = L('Parol kamida 8 belgi.', 'Пароль — минимум 8 символов.', 'The password needs at least 8 characters.'); m.className = 'form-msg err'; return; }
+          btn.disabled = true;
+          try {
+            const tk = await auth.token();
+            const res = await fetch('/.netlify/functions/students', { method: 'POST', headers: { Authorization: 'Bearer ' + tk, 'Content-Type': 'application/json' }, body: JSON.stringify({ email: P.email, password: f.password.value, name: P.name, level: f.level.value }) });
+            const b = await res.json().catch(() => ({}));
+            if (!res.ok) throw Object.assign(new Error(b.error || res.status), { code: b.error });
+            if (f.level.value && f.level.value !== P.level) { try { await api('person-save', { body: { person: { ...P, kind: 'student', level: f.level.value } } }); P.level = f.level.value; } catch (e2) {} }
+            roster = null; closeDrawer();
+            toast(L('Login yaratildi. Email va parolni talabaga yuboring.', 'Логин создан. Отправьте email и пароль студенту.', 'Login created. Send the student the email and password.'));
+            after && after();
+          } catch (err) {
+            btn.disabled = false;
+            m.innerHTML = err.code === 'exists' ? L('Bu email bilan login allaqachon bor.', 'Логин с этим email уже есть.', 'A login with this email already exists.') : errMsg(err); m.className = 'form-msg err';
+          }
+        });
+      };
       const setActive = async (P, active) => {
         const r = await api('person-save', { body: { person: { ...P, kind: P.kind || 'student', active } } });
         roster = null; board = null; crmCache = {};
@@ -1474,7 +1508,7 @@
         const rows = () => r.filter(s => (lv === 'all' || s.level === lv) && ((s.name + ' ' + s.email + ' ' + (s.phone || '')).toLowerCase().includes(q))).map(s => `<tr class="click" data-open="${esc(s.id)}" tabindex="0">
           <td><div class="person"><span class="avatar sm">${esc(initials(s.name || s.email))}</span><div><b>${esc(s.name || '—')}</b><span>${esc(s.email || s.phone || '')}</span></div></div></td>
           <td>${s.level ? `<span class="tag rose">${s.level.toUpperCase()}</span>` : '<span class="tag grey">—</span>'}</td>
-          <td>${s.manual ? `<span class="tag grey">${L('Loginsiz', 'Без логина', 'No login')}</span>` : s.confirmed ? `<span class="tag">${L('Faol', 'Активен', 'Active')}</span>` : `<span class="tag warn">${L('Taklif yuborilgan', 'Приглашён', 'Invited')}</span>`}</td>
+          <td>${s.manual && !s.login ? `<span class="tag grey">${L('Loginsiz', 'Без логина', 'No login')}</span>` : s.login ? `<span class="tag">${L('Login bor', 'Есть логин', 'Has login')}</span>` : s.confirmed ? `<span class="tag">${L('Faol', 'Активен', 'Active')}</span>` : `<span class="tag warn">${L('Taklif yuborilgan', 'Приглашён', 'Invited')}</span>`}</td>
           <td class="go">${I('arrow')}</td></tr>`).join('') || `<tr><td colspan="4" class="muted">${L('Hech kim topilmadi.', 'Никого не найдено.', 'No students match.')}</td></tr>`;
         const gone = isMoney ? inactiveList : [];
         const tCard = isMoney && staffList.length ? `<div class="card teachers-card" id="teachers-card" style="margin-top:16px"><div class="card-h"><h3>${L('Oʻqituvchilar', 'Преподаватели', 'Teachers')}</h3><span class="muted" style="font-size:.88rem">${L('Doimiy dars havolasi (Google Meet)', 'Постоянная ссылка на урок (Google Meet)', 'Permanent class link (Google Meet)')}</span></div>
@@ -1578,10 +1612,12 @@
                 ${isMoney ? `<p class="note">${L('Talaba oʻz paketini va toʻlovlarini koʻradi. Oʻqituvchilar summalarni koʻrmaydi.', 'Студент видит свой пакет и оплаты. Преподаватели суммы не видят.', 'The student sees their package and payments. Teachers don’t see amounts.')}</p>` : ''}</div>`;
           }
           v.innerHTML = `<button type="button" class="link back" data-back>${I('arrowl')}${L('Barcha talabalar', 'Все студенты', 'All students')}</button>
-            <div class="card st-head"><div class="person"><span class="avatar">${esc(initials(s.name || s.email))}</span><div><b>${esc(s.name || s.email)}</b><span>${esc([s.email, s.phone].filter(Boolean).join(' · '))}</span></div></div><div class="st-head-r">${s.manual && isMoney ? `<button type="button" class="btn btn-s btn-sm" data-edit-person>${I('edit')}${L('Oʻzgartirish', 'Изменить', 'Edit')}</button><button type="button" class="btn btn-s btn-sm" data-inactive>${L('Nofaol qilish', 'Сделать неактивным', 'Make inactive')}</button>` : ''}${s.level ? `<span class="tag rose">Medical English · ${s.level.toUpperCase()}</span>` : ''}${s.manual ? '' : `<a class="btn btn-s btn-sm" href="#messages" data-msg-to="${esc(s.id)}">${I('chat')}${L('Xabar yozish', 'Написать', 'Message')}</a>`}</div></div>
+            <div class="card st-head"><div class="person"><span class="avatar">${esc(initials(s.name || s.email))}</span><div><b>${esc(s.name || s.email)}</b><span>${esc([s.email, s.phone].filter(Boolean).join(' · '))}</span></div></div><div class="st-head-r">${s.manual && !s.login && isMoney ? `<button type="button" class="btn btn-p btn-sm" data-make-login>${I('user')}${L('Login yaratish', 'Создать логин', 'Create login')}</button>` : ''}${s.manual && isMoney ? `<button type="button" class="btn btn-s btn-sm" data-edit-person>${I('edit')}${L('Oʻzgartirish', 'Изменить', 'Edit')}</button><button type="button" class="btn btn-s btn-sm" data-inactive>${L('Nofaol qilish', 'Сделать неактивным', 'Make inactive')}</button>` : ''}${s.level ? `<span class="tag rose">Medical English · ${s.level.toUpperCase()}</span>` : ''}${s.manual && !s.login ? '' : `<a class="btn btn-s btn-sm" href="#messages" data-msg-to="${esc(s.id)}">${I('chat')}${L('Xabar yozish', 'Написать', 'Message')}</a>`}</div></div>
             <div class="mini-tabs" role="tablist">${tabs.map(([k, t]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${k === tab}">${t}</button>`).join('')}</div>
             <div id="st-tab">${body}</div>`;
           v.querySelector('[data-back]').addEventListener('click', () => { openStudent = null; RENDER.students(v); });
+          const ml = v.querySelector('[data-make-login]');
+          if (ml) ml.addEventListener('click', () => loginForm(s, () => { s.login = true; draw(); }));
           const ep = v.querySelector('[data-edit-person]');
           if (ep) ep.addEventListener('click', () => personForm('student', s, P => { Object.assign(s, P); draw(); }));
           const ia = v.querySelector('[data-inactive]');

@@ -17,6 +17,25 @@ exports.handler = async (event, context) => {
   const identity = context.clientContext.identity;
   if (!identity || !identity.url || !identity.token) return json(500, { error: 'identity_unavailable' });
 
+  /* Create login: the CEO, admin or a manager makes a student's account with a temporary password.
+     It is active at once (no invite or confirmation email); the student's CRM record is matched by the same email. */
+  if (event.httpMethod === 'POST') {
+    if (!['admin', 'ceo', 'manager'].some(r => roles.includes(r))) return json(403, { error: 'forbidden' });
+    let b = {}; try { b = JSON.parse(event.body || '{}'); } catch (e) {}
+    const email = String(b.email || '').trim().toLowerCase(), password = String(b.password || ''), name = String(b.name || '').trim().slice(0, 100);
+    const level = ['b1', 'b2', 'c1'].includes(b.level) ? b.level : '';
+    if (!/^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/.test(email)) return json(400, { error: 'email' });
+    if (password.length < 8 || password.length > 72) return json(400, { error: 'short' });
+    try {
+      const res = await fetch(`${identity.url}/admin/users`, { method: 'POST', headers: { Authorization: `Bearer ${identity.token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password, confirm: true, user_metadata: { full_name: name }, app_metadata: { roles: ['student'].concat(level ? [level] : []) } }) });
+      const u = await res.json().catch(() => ({}));
+      if (res.status === 422) return json(409, { error: 'exists' });
+      if (!res.ok) return json(502, { error: 'identity_error', status: res.status });
+      return json(200, { user: { id: u.id, email: u.email } });
+    } catch (e) { return json(500, { error: 'failed' }); }
+  }
+
   try {
     const res = await fetch(`${identity.url}/admin/users?per_page=500`, { headers: { Authorization: `Bearer ${identity.token}` } });
     if (!res.ok) return json(502, { error: 'identity_error', status: res.status });

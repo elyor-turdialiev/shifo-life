@@ -137,10 +137,11 @@ export default async (req) => {
 
   const me = await whoIs(req);
   if (!me) return fail(401, 'login');
-  /* a teacher added by hand in the CRM who later gets a login (same email) keeps their CRM id: their students, lessons and class link stay theirs */
-  if (me.teacher && me.email) {
+  /* someone added by hand in the CRM who later gets a login (same email) keeps their CRM id:
+     a teacher keeps their students, lessons and class link; a student keeps their lessons, homework and packages */
+  if (me.email) {
     const ppl = (await store.get('crm/people', { type: 'json' })) || {}, mail = String(me.email).toLowerCase();
-    const rec = Object.values(ppl).find(p => p && p.kind === 'teacher' && p.active !== false && String(p.email || '').trim().toLowerCase() === mail);
+    const rec = Object.values(ppl).find(p => p && p.active !== false && (p.kind === 'teacher') === !!me.teacher && String(p.email || '').trim().toLowerCase() === mail);
     if (rec) { me.loginId = me.id; me.id = rec.id; if (!me.name) me.name = rec.name; }
   }
 
