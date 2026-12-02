@@ -70,7 +70,8 @@ body.app{background:#FBF8F8}
 .g2{grid-template-columns:1fr 1fr}.g3{grid-template-columns:repeat(3,1fr)}.g4{grid-template-columns:repeat(4,1fr)}.g21{grid-template-columns:2fr 1fr}.g12{grid-template-columns:1fr 1.4fr}
 .card{background:#fff;border:1px solid var(--line);border-radius:20px;padding:24px}
 .card h3{font-size:1.1rem}
-.card-h{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}
+.card-h{display:flex;justify-content:space-between;align-items:center;gap:8px 12px;margin-bottom:16px;flex-wrap:wrap}
+.card-h .tag{max-width:100%;white-space:normal;text-align:left}
 .card-h h3{font-size:1.08rem}
 .card-h .link{font-size:.9rem}
 .hello{background:linear-gradient(135deg,var(--garnet-2),var(--garnet-deep));color:#fff;border:0;position:relative;overflow:hidden}
