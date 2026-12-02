@@ -38,13 +38,20 @@ exports.handler = async (event, context) => {
     const level = ['b1', 'b2', 'c1'].includes(b.level) ? b.level : '';
     if (!/^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/.test(email)) return json(400, { error: 'email' });
     if (password.length < 8 || password.length > 72) return json(400, { error: 'short' });
+    if (!level) return json(400, { error: 'level' });   // without a level the student sees no lessons
     try {
       const res = await fetch(`${identity.url}/admin/users`, { method: 'POST', headers: { Authorization: `Bearer ${identity.token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password, confirm: true, user_metadata: { full_name: name }, app_metadata: { roles: ['student'].concat(level ? [level] : []) } }) });
       const u = await res.json().catch(() => ({}));
       if (res.status === 422) return json(409, { error: 'exists' });
       if (!res.ok) return json(502, { error: 'identity_error', status: res.status });
-      return json(200, { user: { id: u.id, email: u.email } });
+      try {                                           // keep the level on the student's CRM record too
+        connectLambda(event);
+        const st = getStore({ name: 'academy', consistency: 'strong' }), ppl = (await st.get('crm/people', { type: 'json' })) || {};
+        const rec = Object.values(ppl).find(p => p && p.kind !== 'teacher' && p.active !== false && String(p.email || '').trim().toLowerCase() === email);
+        if (rec && rec.level !== level) { rec.level = level; await st.setJSON('crm/people', ppl); }
+      } catch (e) {}
+      return json(200, { user: { id: u.id, email: u.email }, level });
     } catch (e) { return json(500, { error: 'failed' }); }
   }
 

@@ -1504,7 +1504,7 @@
         const p = openDrawer(`${dHead(L('Login yaratish', 'Создать логин', 'Create login'), esc(P.name || ''))}
           ${P.email ? `<form id="login-make-form">
             <label>Email<input name="email" type="email" value="${esc(P.email)}" readonly></label>
-            <div class="row2"><label>${L('Daraja', 'Уровень', 'Level')}<select name="level"><option value="">—</option>${['b1', 'b2', 'c1'].map(l => `<option value="${l}"${P.level === l ? ' selected' : ''}>${l.toUpperCase()}</option>`).join('')}</select></label>
+            <div class="row2"><label>${L('Daraja', 'Уровень', 'Level')}<select name="level" required><option value="">${L('Tanlang', 'Выберите', 'Choose')}</option>${['b1', 'b2', 'c1'].map(l => `<option value="${l}"${P.level === l ? ' selected' : ''}>${l.toUpperCase()}</option>`).join('')}</select></label>
             <label>${L('Vaqtinchalik parol', 'Временный пароль', 'Temporary password')}<input name="password" type="text" minlength="8" maxlength="72" autocomplete="off" required></label></div>
             <p class="note">${L('Hisob darhol ishlaydi, tasdiqlash xati yuborilmaydi. Email va parolni talabaga oʻzingiz yuboring; u parolni “Parolni unutdingizmi?” orqali oʻzgartira oladi.', 'Аккаунт работает сразу, письмо подтверждения не отправляется. Отправьте email и пароль студенту сами; пароль можно сменить через «Забыли пароль?».', 'The account works at once; no confirmation email is sent. Send the student the email and password yourself; they can change it with “Forgot password?”.')}</p>
             <p class="form-msg"></p>
@@ -1513,6 +1513,7 @@
         const f = p.querySelector('#login-make-form'); if (!f) return;
         f.addEventListener('submit', async e => {
           e.preventDefault(); const btn = f.querySelector('[type=submit]'), m = f.querySelector('.form-msg');
+          if (!f.level.value) { m.innerHTML = L('Talabaning darajasini tanlang (B1, B2 yoki C1): busiz u darslarni koʻrmaydi.', 'Выберите уровень студента (B1, B2 или C1): без него он не увидит уроки.', 'Choose the student’s level (B1, B2 or C1): without it they see no lessons.'); m.className = 'form-msg err'; f.level.focus(); return; }
           if (f.password.value.length < 8) { m.innerHTML = L('Parol kamida 8 belgi.', 'Пароль — минимум 8 символов.', 'The password needs at least 8 characters.'); m.className = 'form-msg err'; return; }
           btn.disabled = true;
           try {
@@ -1520,7 +1521,7 @@
             const res = await fetch('/.netlify/functions/students', { method: 'POST', headers: { Authorization: 'Bearer ' + tk, 'Content-Type': 'application/json' }, body: JSON.stringify({ email: P.email, password: f.password.value, name: P.name, level: f.level.value }) });
             const b = await res.json().catch(() => ({}));
             if (!res.ok) throw Object.assign(new Error(b.error || res.status), { code: b.error });
-            if (isMoney && f.level.value && f.level.value !== P.level) { try { await api('person-save', { body: { person: { ...P, kind: 'student', level: f.level.value } } }); P.level = f.level.value; } catch (e2) {} }
+            P.level = f.level.value;                  // the server keeps it on the CRM record too
             roster = null; closeDrawer();
             toast(L('Login yaratildi. Email va parolni talabaga yuboring.', 'Логин создан. Отправьте email и пароль студенту.', 'Login created. Send the student the email and password.'));
             after && after();
