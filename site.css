@@ -785,6 +785,9 @@ picture.p-ph{overflow:hidden;box-shadow:0 0 0 3px #fff,0 0 0 4px var(--rose)}
 .contact-links .ic{width:18px;height:18px}
 .or-reach{margin-top:26px;font-weight:600}
 footer .contact-links a{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.18);color:#fff}
+footer .contact-links{flex-direction:column;align-items:flex-start;gap:12px;margin-top:18px}
+footer .contact-links a{background:none;border:0;padding:0;color:rgba(255,255,255,.75)}
+footer .contact-links a:hover{color:#fff}
 /* Privacy page */
 .legal-doc{padding:72px 0 96px;background:linear-gradient(180deg,var(--blush) 0,#fff 420px)}
 .legal-doc .wrap{max-width:760px}

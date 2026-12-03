@@ -5,6 +5,14 @@
 [functions]
   directory = "functions"
 
+# Basic browser safety for every page
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "SAMEORIGIN"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+
 # The old Netlify address forwards to the real domain (one address for search engines and logins)
 [[redirects]]
   from = "https://shifo-life.netlify.app/*"
