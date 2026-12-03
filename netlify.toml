@@ -5,6 +5,13 @@
 [functions]
   directory = "functions"
 
+# The old Netlify address forwards to the real domain (one address for search engines and logins)
+[[redirects]]
+  from = "https://shifo-life.netlify.app/*"
+  to = "https://shifolife.com/:splat"
+  status = 301
+  force = true
+
 # The repo is published as it is, so keep server code and data private:
 # functions still run at /.netlify/functions/ and /api/, but their files are never served.
 [[redirects]]
