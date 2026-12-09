@@ -575,3 +575,9 @@ a.tag{text-decoration:none}a.tag:hover{background:var(--rose-2)}
 .s-pause.on .ic-play{display:block}
 .s-pause .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 @media (max-width:640px){.s-pause{width:40px;height:40px;margin-right:0}}
+
+/* Homepage banner fills the whole screen */
+@media (min-width:1001px){.slider:not(.single){height:100vh;height:100svh;max-height:none}}
+/* Field pages: the header sits above the banner (not over it), so no room is kept for it */
+body:not(.home) .slider.single .s-grid{padding-top:48px}
+@media (max-width:1000px){body:not(.home) .slider.single .s-grid{padding-top:32px}}

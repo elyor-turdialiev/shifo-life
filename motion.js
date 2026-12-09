@@ -23,7 +23,7 @@
   if (slider) {
     const slides = [...slider.querySelectorAll('.slide')];
     const tabs = [...slider.querySelectorAll('.s-tabs button')];
-    const DUR = 7000;
+    const DUR = 5000;
     let i = 0, timer = null, paused = false, held = false, stopped = false;
     slider.style.setProperty('--dur', DUR + 'ms');
     const go = n => {
