@@ -123,14 +123,13 @@
     const bad = (el, k) => { el.classList.add('bad'); if (el.focus) el.focus(); return say(ERR[k], 'err'); };
     if (!pick) return say(ERR.time, 'err');
     if (!f.first.value.trim()) return bad(f.first, 'first');
-    if (!f.last.value.trim()) return bad(f.last, 'last');
     if (!/^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/.test(email)) return bad(f.email, 'email');
     const dg = f.phone.value.replace(/\D/g, '').length;
     if (dg < 8 || dg > 15) return bad(f.phone, 'phone');
     if (!c) { const fs = form.querySelector('[data-f="contact"]'); fs.classList.add('bad'); fs.querySelector('input').focus(); return say(ERR.contact, 'err'); }
     if (!f.consent.checked) return say(ERR.consent, 'err');
     btn.disabled = true; say(L('Yozilmoqda…', 'Записываем…', 'Booking…'), 'ok');
-    const body = { start: pick, first: f.first.value.trim(), last: f.last.value.trim(), name: `${f.first.value.trim()} ${f.last.value.trim()}`, email, phone: f.phone.value.trim(), contact: c, contactDetail: detail, note: f.note.value.trim(), consent: true, website: f.website.value, lang: document.documentElement.lang };
+    const body = { start: pick, first: f.first.value.trim(), last: f.last.value.trim(), name: `${f.first.value.trim()} ${f.last.value.trim()}`.trim(), email, phone: f.phone.value.trim(), contact: c, contactDetail: detail, note: f.note.value.trim(), consent: true, website: f.website.value, lang: document.documentElement.lang };
     let r, d;
     try { r = await fetch('/api/clinic?action=book', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); d = await r.json().catch(() => ({})); }
     catch (err) { r = { ok: false }; d = {}; }

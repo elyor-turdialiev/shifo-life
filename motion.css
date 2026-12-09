@@ -581,3 +581,105 @@ a.tag{text-decoration:none}a.tag:hover{background:var(--rose-2)}
 /* Field pages: the header sits above the banner (not over it), so no room is kept for it */
 body:not(.home) .slider.single .s-grid{padding-top:48px}
 @media (max-width:1000px){body:not(.home) .slider.single .s-grid{padding-top:32px}}
+
+/* Scroll-driven steps: sticky list on the left lights up the part you are reading */
+.scrolly{display:grid;grid-template-columns:250px minmax(0,1fr);gap:48px;align-items:start}
+.sc-rail{position:sticky;top:calc(var(--head) + 96px)}
+.sc-rail ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px;position:relative;z-index:1}
+.sc-rail a{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:12px;text-decoration:none;color:var(--muted);font-weight:500;transition:background .3s,color .3s}
+.sc-rail a:hover{color:var(--ink)}
+.sc-rail .dot{width:28px;height:28px;border-radius:50%;background:var(--rose-2);border:3px solid var(--blush);display:grid;place-items:center;font-weight:700;color:var(--garnet);font-size:.82rem;flex:none;transition:background .3s,color .3s,transform .3s}
+.scrolly:not(.numbered) .sc-rail .dot{width:16px;height:16px;margin:0 6px}
+.sc-rail a[aria-current]{background:#fff;color:var(--garnet);font-weight:600;box-shadow:0 8px 20px -14px rgba(94,15,31,.5)}
+.sc-rail a[aria-current] .dot,.sc-rail a.done .dot{background:var(--garnet);color:#fff}
+.sc-rail a[aria-current] .dot{transform:scale(1.12)}
+.sc-line{position:absolute;left:25px;top:24px;bottom:24px;width:2px;background:var(--line);border-radius:2px}
+.scrolly:not(.numbered) .sc-line{left:25px}
+.sc-line i{display:block;height:100%;background:var(--garnet);transform:scaleY(var(--p,0));transform-origin:top;transition:transform .5s cubic-bezier(.2,.8,.2,1)}
+.sc-rail{padding-left:0}
+.sc-rail ol li{position:relative}
+.sc-panels{display:flex;flex-direction:column;gap:28px}
+.sc-panel{opacity:.5;transform:scale(.985);transition:opacity .5s ease,transform .5s ease}
+.sc-panel.on{opacity:1;transform:none}
+.sc-panel > [role],.sc-panel > div{margin:0}
+.sc-panel .step-card{min-height:0}
+@media (max-width:1000px){
+  .scrolly{grid-template-columns:minmax(0,1fr);gap:16px}
+  .sc-rail{top:calc(var(--head) + 50px);z-index:20;margin:0 -20px;padding:8px 20px;background:rgba(255,255,255,.94);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+  .sc-rail ol{flex-direction:row;overflow-x:auto;scrollbar-width:none;gap:6px}
+  .sc-rail ol::-webkit-scrollbar{display:none}
+  .sc-rail a{white-space:nowrap;padding:7px 12px;font-size:.9rem}
+  .sc-rail .dot{width:24px;height:24px;border-width:2px;font-size:.75rem}
+  .scrolly:not(.numbered) .sc-rail .dot{display:none}
+  .sc-line{display:none}
+  .sc-panel{opacity:.7}
+}
+@media (prefers-reduced-motion:reduce){.sc-panel,.sc-line i{transition:none}}
+.sec.dark .sc-rail a{color:rgba(255,255,255,.7)}
+
+/* Path to nursing: the line fills and the steps light up as you scroll */
+.steps.flow::after{content:"";position:absolute;top:28px;left:20px;right:calc((100% - (var(--n) - 1) * 24px) / var(--n) - 20px);height:2px;background:var(--garnet);transform-origin:left;transform:scaleX(var(--p,0));transition:transform .25s linear;z-index:0}
+.sec.dark .steps.flow::after{background:#fff}
+.steps.flow > li::before{transition:background .4s ease,color .4s ease,transform .4s ease,box-shadow .4s ease}
+.steps.flow > li:not(.lit)::before{opacity:.55;transform:scale(.88)}
+.steps.flow > li.lit::before{box-shadow:0 0 0 6px rgba(255,255,255,.12),0 0 0 3px var(--step-ring,#fff)}
+@media (max-width:1000px){.steps.flow::after{top:28px;bottom:28px;left:19px;right:auto;width:2px;height:auto;transform-origin:top;transform:scaleY(var(--p,0))}}
+
+/* Plans slide up one after another as you reach them */
+.plans > .plan[data-reveal]{transition-delay:calc(var(--rd,0) * 140ms)}
+.plans > .plan[data-reveal]:not(.in){transform:translateY(70px) scale(.94)}
+
+/* About: the pomegranate, more meaning */
+.m-mark svg{animation:m-float 7s ease-in-out infinite;filter:drop-shadow(0 30px 40px rgba(134,24,47,.18))}
+@keyframes m-float{0%,100%{transform:translateY(-4%) rotate(-2deg)}50%{transform:translateY(-8%) rotate(2deg)}}
+.m-more{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:26px}
+.m-fact{background:#fff;border:1px solid var(--line);border-radius:18px;padding:18px;transition:transform .3s,box-shadow .3s}
+.m-fact:hover{transform:translateY(-4px);box-shadow:0 18px 30px -20px rgba(94,15,31,.45)}
+.m-fact .m-ic{width:36px;height:36px;border-radius:11px;background:var(--rose);color:var(--garnet);display:grid;place-items:center;margin-bottom:10px}
+.m-fact .m-ic .ic{width:18px;height:18px}
+.m-fact b{display:block;color:var(--ink);font-size:1rem}
+.m-fact p{margin:6px 0 0;color:var(--muted);font-size:.9rem;line-height:1.5}
+@media (max-width:820px){.m-more{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){.m-mark svg{animation:none}}
+
+/* About: vision and mission */
+.vm .vm-card{position:relative;overflow:hidden;padding:36px;transition:transform .35s,box-shadow .35s}
+.vm .vm-card::before{content:"";position:absolute;inset:0 0 auto 0;height:4px;background:linear-gradient(90deg,var(--garnet),#C9485F,var(--gold))}
+.vm .vm-card::after{content:"";position:absolute;right:-60px;bottom:-60px;width:180px;height:180px;border-radius:50%;background:radial-gradient(circle,rgba(134,24,47,.08),transparent 70%)}
+.vm .vm-card:hover{transform:translateY(-6px);box-shadow:0 30px 50px -30px rgba(94,15,31,.5)}
+.vm .vm-card .who svg{width:22px;height:22px}
+.vm .vm-card:nth-child(1)[data-reveal]:not(.in){transform:translateX(-60px)}
+.vm .vm-card:nth-child(2)[data-reveal]:not(.in){transform:translateX(60px)}
+
+/* About: four fields in their own colours */
+.fgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.fcard2{position:relative;overflow:hidden;border-radius:22px;padding:24px;color:#fff;text-decoration:none;display:flex;flex-direction:column;gap:8px;min-height:220px;transition:transform .35s cubic-bezier(.2,.8,.2,1),box-shadow .35s}
+.fcard2::after{content:"";position:absolute;right:-50px;top:-50px;width:160px;height:160px;border-radius:50%;border:1px solid rgba(255,255,255,.18);box-shadow:0 0 0 22px rgba(255,255,255,.04),0 0 0 44px rgba(255,255,255,.03);transition:transform .6s}
+.fcard2:hover{transform:translateY(-8px);box-shadow:0 34px 60px -30px rgba(43,10,18,.8)}
+.fcard2:hover::after{transform:scale(1.15) rotate(20deg)}
+.fcard2.f-abroad{background:radial-gradient(120% 90% at 80% 10%,#4A2E66,#1A1129)}
+.fcard2.f-clinic{background:radial-gradient(120% 90% at 80% 10%,#B02530,#5E0F1F)}
+.fcard2.f-academy{background:radial-gradient(120% 90% at 80% 10%,#9E1E37,#3A0A20)}
+.fcard2.f-media{background:radial-gradient(120% 90% at 80% 10%,#47202A,#140C0E)}
+.fc2-ic{width:44px;height:44px;border-radius:14px;background:rgba(255,255,255,.14);display:grid;place-items:center;margin-bottom:auto}
+.fc2-ic .ic{width:22px;height:22px}
+.fcard2 b{font-size:1.25rem;margin-top:18px}
+.fc2-t{color:rgba(255,255,255,.8);font-size:.92rem;line-height:1.5}
+.fc2-go{display:inline-flex;gap:6px;align-items:center;font-weight:600;font-size:.9rem;margin-top:6px}
+.fc2-go .ic{width:16px;height:16px;transition:transform .3s}
+.fcard2:hover .fc2-go .ic{transform:translateX(4px)}
+@media (max-width:1000px){.fgrid{grid-template-columns:1fr 1fr}}
+@media (max-width:560px){.fgrid{grid-template-columns:1fr}.fcard2{min-height:0}}
+
+/* About: goals with a stripe in each field's colour */
+.goals .goal{position:relative;overflow:hidden;padding-top:30px;transition:transform .35s,box-shadow .35s}
+.goals .goal::before{content:"";position:absolute;left:0;right:0;top:0;height:5px;background:var(--garnet)}
+.goals .goal.g-abroad::before{background:#4A2E66}.goals .goal.g-clinic::before{background:#B02530}
+.goals .goal.g-academy::before{background:#9E1E37}.goals .goal.g-media::before{background:#47202A}
+.goals .goal.g-life::before{background:linear-gradient(90deg,var(--garnet),var(--gold))}
+.goals .goal:hover{transform:translateY(-6px);box-shadow:0 26px 44px -28px rgba(94,15,31,.5)}
+.goals .goal[data-reveal]:not(.in){transform:translateY(50px) scale(.96)}
+.goals .goal:nth-child(2){--rd:1}.goals .goal:nth-child(3){--rd:2}.goals .goal:nth-child(4){--rd:3}.goals .goal:nth-child(5){--rd:4}
+.ready .btn-o{background:#fff;color:var(--garnet);border:1px solid rgba(134,24,47,.3)}
+.ready .btn-o:hover{background:var(--rose)}
+.sec.dark .steps.flow p .link{color:#F7C9CF}

@@ -89,18 +89,13 @@
         <input type="hidden" name="page">
         <input type="hidden" name="from">
         <label class="hp" aria-hidden="true">Company <input name="company" tabindex="-1" autocomplete="off"></label>
-        <div class="row2 names">
-          <label><span class="lt"><span data-l="en">First name</span><span class="req" aria-hidden="true">*</span></span><input name="first" autocomplete="given-name" maxlength="60" required></label>
-          <label><span class="lt"><span data-l="en">Last name (optional)</span></span><input name="last" autocomplete="family-name" maxlength="60"></label>
-        </div>
+        <label><span class="lt"><span data-l="en">Your name</span><span class="req" aria-hidden="true">*</span></span><input name="first" autocomplete="given-name" maxlength="60" required></label>
         <div class="row2">
-          <label><span class="lt"><span data-l="en">Email (optional)</span></span><input name="email" type="email" autocomplete="email" inputmode="email" maxlength="120" placeholder="name@example.com"></label>
-          <label><span class="lt"><span data-l="en">Phone (optional)</span></span><input name="phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="40" placeholder="+998 90 123 45 67"></label>
+          <label><span class="lt"><span data-l="en">Phone number</span><span class="req" aria-hidden="true">*</span></span><input name="phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="40" required placeholder="+998 90 123 45 67"></label>
+          <label><span class="lt">Email<span class="req" aria-hidden="true">*</span></span><input name="email" type="email" autocomplete="email" inputmode="email" maxlength="120" required placeholder="name@example.com"></label>
         </div>
-        <fieldset class="opts-f" data-f="contact"><legend><span data-l="en">How should we contact you?</span></legend><div class="opts"><label><input type="radio" name="contact" value="telegram"><span>Telegram</span></label><label><input type="radio" name="contact" value="whatsapp"><span>WhatsApp</span></label><label><input type="radio" name="contact" value="call"><span><span data-l="en">Phone call</span></span></label><label><input type="radio" name="contact" value="email"><span>Email</span></label></div></fieldset>
-        <label class="tg-user" hidden><span data-l="en">Telegram username (optional)</span><input name="telegram" autocomplete="off" maxlength="40" placeholder="@username"></label>
         <fieldset class="opts-f" data-f="topic"><legend><span data-l="en">Topic</span></legend><div class="opts"><label><input type="radio" name="topic" value="media"><span><span data-l="en">Media and partnerships</span></span></label><label><input type="radio" name="topic" value="guest"><span><span data-l="en">Podcast guest</span></span></label><label><input type="radio" name="topic" value="other" checked><span><span data-l="en">General question</span></span></label></div></fieldset>
-        <label><span data-l="en">Your message</span><textarea name="message" rows="3"></textarea></label>
+        <label><span data-l="en">Your message (optional)</span><textarea name="message" rows="3"></textarea></label>
         <label class="consent"><input type="checkbox" name="consent" value="yes" required><span><span data-l="en">I agree to the <a class="link" href="privacy.html" target="_blank">privacy policy</a></span><span class="req" aria-hidden="true">*</span></span></label>
         <div class="submit-row"><button class="btn btn-p" type="submit"><span data-l="en">Send message</span><svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg></button></div>
         <p class="req-note"><span class="req" aria-hidden="true">*</span> <span data-l="en">required</span></p>

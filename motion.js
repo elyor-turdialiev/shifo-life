@@ -144,6 +144,48 @@
     }).catch(() => {});
   }
 
+  /* Scroll-driven steps (levels, routes, topics): the part you are reading lights up in the sticky list,
+     and the line fills as you go. No clicks needed; clicking a step still jumps to it. */
+  document.querySelectorAll('[data-scrolly]').forEach(box => {
+    const links = [...box.querySelectorAll('.sc-rail a')], panels = [...box.querySelectorAll('.sc-panel')];
+    const set = i => {
+      links.forEach((a, k) => { a.toggleAttribute('aria-current', k === i); if (k === i) a.setAttribute('aria-current', 'step'); a.classList.toggle('done', k < i); });
+      panels.forEach((p, k) => p.classList.toggle('on', k === i));
+      box.style.setProperty('--p', panels.length > 1 ? i / (panels.length - 1) : 1);
+      const a = links[i], rail = a && a.closest('ol');
+      if (rail && rail.scrollWidth > rail.clientWidth) rail.scrollTo({ left: a.offsetLeft - 16, behavior: reduce ? 'auto' : 'smooth' });
+    };
+    const pick = () => {
+      const mid = innerHeight * .42;
+      let best = 0;
+      panels.forEach((p, k) => { if (p.getBoundingClientRect().top <= mid) best = k; });
+      set(best);
+    };
+    let t = false;
+    addEventListener('scroll', () => { if (!t) { t = true; requestAnimationFrame(() => { t = false; pick(); }); } }, { passive: true });
+    addEventListener('resize', pick);
+    links.forEach((a, k) => a.addEventListener('click', e => {
+      e.preventDefault();
+      const y = panels[k].getBoundingClientRect().top + scrollY - innerHeight * .3;
+      scrollTo({ top: y, behavior: reduce ? 'auto' : 'smooth' });
+    }));
+    pick();
+  });
+
+  /* Step lines on a path (Academy "path to nursing"): the line fills and the steps light up as you scroll past */
+  document.querySelectorAll('.steps.flow').forEach(ol => {
+    const lis = [...ol.children];
+    const upd = () => {
+      const r = ol.getBoundingClientRect(), start = innerHeight * .85, end = innerHeight * .35;
+      const p = Math.max(0, Math.min(1, (start - r.top) / (start - end)));
+      ol.style.setProperty('--p', p.toFixed(3));
+      lis.forEach((li, k) => li.classList.toggle('lit', p >= (lis.length > 1 ? k / (lis.length - 1) : 0) - .001));
+    };
+    let t = false;
+    addEventListener('scroll', () => { if (!t) { t = true; requestAnimationFrame(() => { t = false; upd(); }); } }, { passive: true });
+    addEventListener('resize', upd); upd();
+  });
+
   /* Reveal on scroll + counters */
   const count = el => {
     const end = parseFloat(el.dataset.count), suf = el.dataset.suffix || '', t0 = performance.now(), d = 1400;

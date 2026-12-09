@@ -282,12 +282,13 @@ const CONFIG = {
     err: { uz: 'Yuborilmadi. Internetni tekshirib, qayta urinib koʻring.', ru: 'Не отправлено. Проверьте интернет и попробуйте ещё раз.', en: 'Not sent. Check your connection and try again.' }
   };
   const FIELD = {
-    first: { uz: 'ism', ru: 'имя', en: 'first name' },
+    first: { uz: 'ismingiz', ru: 'ваше имя', en: 'your name' },
     last: { uz: 'familiya', ru: 'фамилию', en: 'last name' },
     email: { uz: 'toʻgʻri email', ru: 'правильный email', en: 'a valid email' },
     phone: { uz: 'telefon raqami (kod bilan, masalan +998)', ru: 'номер телефона (с кодом, например +998)', en: 'a phone number with its country code (e.g. +998)' },
     contact: { uz: 'bogʻlanish usuli', ru: 'способ связи', en: 'how we should contact you' },
-    plan: { uz: 'tarif', ru: 'тариф', en: 'a plan' },
+    plan: { uz: 'sizni nima qiziqtirishi', ru: 'что вас интересует', en: 'what you’re interested in' },
+    need: { uz: 'sizni nima qiziqtirishi', ru: 'что вас интересует', en: 'what you’re interested in' },
     reach: { uz: 'telefon yoki email', ru: 'телефон или email', en: 'a phone number or email' },
     consent: { uz: 'maxfiylik siyosatiga rozilik', ru: 'согласие с политикой конфиденциальности', en: 'your agreement to the privacy policy' }
   };
@@ -333,9 +334,10 @@ const CONFIG = {
       const out = [], v = k => (el[k] ? el[k].value : '').trim();
       const phone = v('phone'), digits = phone.replace(/\D/g, ''), how = el.contact ? el.contact.value : '';
       if (!v('first')) out.push('first');
-      if ((v('email') || how === 'email') && !EMAIL.test(v('email'))) out.push('email');
+      if ((el.email.required || v('email') || how === 'email') && !EMAIL.test(v('email'))) out.push('email');
       if ((el.phone.required || phone || how === 'call' || how === 'whatsapp') && (digits.length < 8 || digits.length > 15)) out.push('phone');
-      if (!el.phone.required && !phone && !v('email')) out.push('reach');
+      if (!el.phone.required && !el.email.required && !phone && !v('email')) out.push('reach');
+      if (el.need && el.need.required && !el.need.value) out.push('need');
       if (el.plan && el.plan.required && !el.plan.value) out.push('plan');
       if (el.consent && !el.consent.checked) out.push('consent');
       return out;
@@ -355,7 +357,7 @@ const CONFIG = {
       const submit = form.querySelector('button[type="submit"]');
       submit.disabled = true; msg.className = 'form-msg';
       try {
-        form.querySelector('input[name="name"]').value = (el.first.value.trim() + ' ' + el.last.value.trim()).trim();   // full name, for the email Netlify sends the team
+        form.querySelector('input[name="name"]').value = (el.first.value.trim() + ' ' + (el.last ? el.last.value.trim() : '')).trim();   // full name, for the email Netlify sends the team
         if (el.page) el.page.value = location.pathname;
         if (el.from) el.from.value = leadSource();
         const who = el.first.value.trim(), how = el.contact ? el.contact.value : '';
