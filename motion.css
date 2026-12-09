@@ -220,7 +220,6 @@ body.home main{padding-top:0}
   .fcard .go{display:none}
   .fcard .fc-book{margin-top:10px;font-size:.78rem;padding:7px 10px;white-space:normal;line-height:1.2}
   .fcard .tag{top:14px;right:14px;font-size:.7rem;padding:4px 8px}
-  body.home .s-art{display:none}
   body.home .s-art .gchip{display:none}
 }
 
@@ -566,3 +565,13 @@ a.tag{text-decoration:none}a.tag:hover{background:var(--rose-2)}
 .form-done .done-next{margin-top:16px;display:flex;flex-direction:column;align-items:center;gap:10px}
 .form-done .done-next p{margin:0;color:var(--text)}
 @media (max-width:640px){.ready{flex-direction:column;align-items:flex-start;padding:20px}.ready .btn{width:100%;justify-content:center}}
+
+/* Homepage slideshow: pause / play */
+.s-nav .wrap{align-items:center}
+.s-pause{width:48px;height:48px;border-radius:50%;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.06);color:#fff;display:grid;place-items:center;cursor:pointer;flex:none;margin-left:auto;margin-right:8px}
+.s-pause:hover{background:rgba(255,255,255,.16)}
+.s-pause .ic{width:18px;height:18px}
+.s-pause .ic-play,.s-pause.on .ic-pause{display:none}
+.s-pause.on .ic-play{display:block}
+.s-pause .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media (max-width:640px){.s-pause{width:40px;height:40px;margin-right:0}}

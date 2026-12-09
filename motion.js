@@ -24,7 +24,7 @@
     const slides = [...slider.querySelectorAll('.slide')];
     const tabs = [...slider.querySelectorAll('.s-tabs button')];
     const DUR = 7000;
-    let i = 0, timer = null, paused = false;
+    let i = 0, timer = null, paused = false, held = false, stopped = false;
     slider.style.setProperty('--dur', DUR + 'ms');
     const go = n => {
       i = (n + slides.length) % slides.length;
@@ -37,7 +37,17 @@
       schedule();
     };
     const schedule = () => { clearTimeout(timer); if (!paused && !reduce) timer = setTimeout(() => go(i + 1), DUR); };
-    const pause = p => { paused = p; slider.classList.toggle('paused', p); if (p) clearTimeout(timer); else schedule(); };
+    // pauses while the mouse or keyboard is on it; the pause button, or a tap on a phone, stops it until pressed again
+    const pbtn = slider.querySelector('[data-pause]');
+    const sync = () => { paused = held || stopped; slider.classList.toggle('paused', paused); if (paused) clearTimeout(timer); else schedule(); };
+    const pause = p => { held = p; sync(); };
+    const stop = p => {
+      stopped = p;
+      if (pbtn) { pbtn.setAttribute('aria-pressed', p); pbtn.classList.toggle('on', p); const sr = pbtn.querySelector('.sr'); if (sr) sr.textContent = p ? ({ uz: 'Davom ettirish', ru: 'Продолжить', en: 'Play slideshow' })[document.documentElement.lang] || 'Play slideshow' : ({ uz: 'Toʻxtatish', ru: 'Пауза', en: 'Pause slideshow' })[document.documentElement.lang] || 'Pause slideshow'; }
+      sync();
+    };
+    if (pbtn) pbtn.addEventListener('click', e => { e.stopPropagation(); stop(!stopped); });
+    slider.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse' && !e.target.closest('[data-pause]')) stop(true); });
     tabs.forEach((t, k) => t.addEventListener('click', () => go(k)));
     slider.querySelector('[data-prev]')?.addEventListener('click', () => go(i - 1));
     slider.querySelector('[data-next]')?.addEventListener('click', () => go(i + 1));
