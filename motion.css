@@ -78,10 +78,10 @@ body.home main{padding-top:0}
 .s-tabs button{font:inherit;background:none;border:0;color:rgba(255,255,255,.6);text-align:left;padding:0;cursor:pointer;font-size:.9rem;font-weight:600;transition:color .3s}
 .s-tabs button:hover,.s-tabs button[aria-selected="true"]{color:#fff}
 .s-tabs .track{display:block;height:3px;border-radius:3px;background:rgba(255,255,255,.2);overflow:hidden;margin-bottom:12px}
-.s-tabs .track i{display:block;height:100%;width:0;background:#fff;border-radius:3px}
+.s-tabs .track i{display:block;height:100%;width:100%;background:#fff;border-radius:3px;transform:scaleX(0);transform-origin:left;will-change:transform}
 .s-tabs button[aria-selected="true"] .track i{animation:fill var(--dur,7s) linear forwards}
 .slider.paused .s-tabs button[aria-selected="true"] .track i{animation-play-state:paused}
-@keyframes fill{from{width:0}to{width:100%}}
+@keyframes fill{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 .s-arrows{display:flex;gap:8px}
 .s-arrows button{width:48px;height:48px;border-radius:50%;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.06);color:#fff;display:grid;place-items:center;cursor:pointer;transition:background .2s}
 .s-arrows button:hover{background:rgba(255,255,255,.16)}
@@ -680,3 +680,4 @@ body:not(.home) .slider.single .s-grid{padding-top:48px}
 .ready .btn-o{background:#fff;color:var(--garnet);border:1px solid rgba(134,24,47,.3)}
 .ready .btn-o:hover{background:var(--rose)}
 .sec.dark .steps.flow p .link{color:#F7C9CF}
+@media (prefers-reduced-motion:reduce){.s-tabs button[aria-selected="true"] .track i{animation:none;transform:none}}

@@ -24,35 +24,24 @@
     const slides = [...slider.querySelectorAll('.slide')];
     const tabs = [...slider.querySelectorAll('.s-tabs button')];
     const DUR = 5000;
-    let i = 0, timer = null, paused = false, held = false, stopped = false;
+    let i = 0;
     slider.style.setProperty('--dur', DUR + 'ms');
+    // One clock: the white line under the current tab fills, and the next slide comes the moment it is full.
+    // Keyboard focus pauses the line (the slide waits and carries on from the same point); the mouse never does.
     const go = n => {
       i = (n + slides.length) % slides.length;
       slides.forEach((s, k) => { s.classList.toggle('is-on', k === i); s.setAttribute('aria-hidden', k !== i); s.inert = k !== i; });
       tabs.forEach((t, k) => {
         t.setAttribute('aria-selected', k === i);
-        const bar = t.querySelector('.track i'); // restart progress animation
+        const bar = t.querySelector('.track i'); // restart the line
         if (bar) { bar.style.animation = 'none'; void bar.offsetWidth; bar.style.animation = ''; }
       });
-      schedule();
     };
-    const schedule = () => { clearTimeout(timer); if (!paused && !reduce) timer = setTimeout(() => go(i + 1), DUR); };
-    // pauses while the mouse or keyboard is on it; the pause button, or a tap on a phone, stops it until pressed again
-    const pbtn = slider.querySelector('[data-pause]');
-    const sync = () => { paused = held || stopped; slider.classList.toggle('paused', paused); if (paused) clearTimeout(timer); else schedule(); };
-    const pause = p => { held = p; sync(); };
-    const stop = p => {
-      stopped = p;
-      if (pbtn) { pbtn.setAttribute('aria-pressed', p); pbtn.classList.toggle('on', p); const sr = pbtn.querySelector('.sr'); if (sr) sr.textContent = p ? ({ uz: 'Davom ettirish', ru: 'Продолжить', en: 'Play slideshow' })[document.documentElement.lang] || 'Play slideshow' : ({ uz: 'Toʻxtatish', ru: 'Пауза', en: 'Pause slideshow' })[document.documentElement.lang] || 'Pause slideshow'; }
-      sync();
-    };
-    if (pbtn) pbtn.addEventListener('click', e => { e.stopPropagation(); stop(!stopped); });
-    slider.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse' && !e.target.closest('[data-pause]')) stop(true); });
+    tabs.forEach((t, k) => { const bar = t.querySelector('.track i'); if (bar) bar.addEventListener('animationend', () => { if (k === i) go(i + 1); }); });
+    const pause = p => slider.classList.toggle('paused', p);
     tabs.forEach((t, k) => t.addEventListener('click', () => go(k)));
     slider.querySelector('[data-prev]')?.addEventListener('click', () => go(i - 1));
     slider.querySelector('[data-next]')?.addEventListener('click', () => go(i + 1));
-    slider.addEventListener('mouseenter', () => pause(true));
-    slider.addEventListener('mouseleave', () => pause(false));
     slider.addEventListener('focusin', () => pause(true));
     slider.addEventListener('focusout', e => { if (!slider.contains(e.relatedTarget)) pause(false); });
     slider.addEventListener('keydown', e => { if (e.key === 'ArrowRight') go(i + 1); if (e.key === 'ArrowLeft') go(i - 1); });
@@ -63,7 +52,6 @@
       const dx = e.changedTouches[0].clientX - x0; x0 = null;
       if (Math.abs(dx) > 50) go(i + (dx < 0 ? 1 : -1));
     });
-    document.addEventListener('visibilitychange', () => document.hidden ? clearTimeout(timer) : schedule());
     go(0);
   }
 
