@@ -93,6 +93,47 @@
       .catch(() => { if (window.SHIFO_NEWS_SAMPLE) render(window.SHIFO_NEWS_SAMPLE.items); });
   }
 
+  /* Abroad: travel status (U.S. State Department level + CDC health notices) */
+  const trav = document.querySelector('[data-travel]');
+  if (trav) {
+    const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const T = {
+      lvl: { uz: 'Daraja', ru: 'Уровень', en: 'Level' },
+      st: {
+        1: { uz: 'Odatiy ehtiyot choralari', ru: 'Обычные меры предосторожности', en: 'Exercise normal precautions' },
+        2: { uz: 'Koʻproq ehtiyot boʻling', ru: 'Повышенная осторожность', en: 'Exercise increased caution' },
+        3: { uz: 'Safarni qayta koʻrib chiqing', ru: 'Пересмотрите поездку', en: 'Reconsider travel' },
+        4: { uz: 'Safar qilmang', ru: 'Не путешествуйте', en: 'Do not travel' }
+      },
+      mon: {
+        uz: ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'],
+        ru: ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'],
+        en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+      }
+    };
+    const three = f => ['uz', 'ru', 'en'].map(l => `<span data-l="${l}">${esc(f(l))}</span>`).join('');
+    fetch('/.netlify/functions/travel').then(r => r.ok ? r.json() : Promise.reject()).then(d => {
+      Object.entries(d.countries || {}).forEach(([key, c]) => {
+        const card = trav.querySelector(`[data-tc="${key}"]`);
+        const a = c && c.advisory;
+        if (!card || !a || !(a.level >= 1 && a.level <= 4)) return;
+        const lv = card.querySelector('[data-tlevel]');
+        lv.className = 'tlevel l' + a.level;
+        lv.innerHTML = three(l => `${T.lvl[l]} ${a.level}`);
+        card.querySelector('[data-tstatus]').innerHTML = three(l => T.st[a.level][l]);
+        const dt = a.date ? new Date(a.date) : null;
+        if (dt && !isNaN(dt)) card.querySelector('[data-tdate]').innerHTML = three(l => `${dt.getUTCDate()} ${T.mon[l][dt.getUTCMonth()]} ${dt.getUTCFullYear()}`);
+        if (/^https:\/\/travel\.state\.gov\//.test(a.link)) card.querySelector('[data-tlink]').href = a.link;
+        if (d.healthChecked && c.health && c.health.length) {
+          const h = c.health[0];
+          const box = card.querySelector('[data-thealth]');
+          box.classList.add('has');
+          box.querySelector('span').innerHTML = `<a href="${esc(h.link)}" target="_blank" rel="noopener">${esc(h.title)} (CDC)</a>`;
+        }
+      });
+    }).catch(() => {});
+  }
+
   /* Reveal on scroll + counters */
   const count = el => {
     const end = parseFloat(el.dataset.count), suf = el.dataset.suffix || '', t0 = performance.now(), d = 1400;
