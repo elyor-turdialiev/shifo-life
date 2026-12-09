@@ -152,12 +152,18 @@
   items.forEach(el => io.observe(el));
   /* A link to a section (#faq, academy#plans…) shows everything up to and around it at once,
      so nothing above the landing point is left invisible while the page jumps */
-  const showTo = () => {
-    let t = null; try { t = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1))); } catch (e) {}
+  const showTo = (id) => {
+    let t = null; try { t = document.getElementById(typeof id === 'string' ? id : decodeURIComponent(location.hash.slice(1))); } catch (e) {}
     if (!t) return;
     const lim = t.getBoundingClientRect().bottom + innerHeight;
     items.forEach(el => { if (!el.classList.contains('in') && el.getBoundingClientRect().top < lim) { el.classList.add('in'); io.unobserve(el); if (el.dataset.count) count(el); } });
   };
   showTo();
   addEventListener('hashchange', showTo);
+  // a button that jumps down the page shows its destination before the scroll starts, not after
+  document.addEventListener('click', e => {
+    const a = e.target.closest && e.target.closest('a[href*="#"]');
+    if (!a) return;
+    try { const u = new URL(a.href, location.href); if (u.pathname === location.pathname && u.hash.length > 1) showTo(decodeURIComponent(u.hash.slice(1))); } catch (err) {}
+  }, true);
 })();

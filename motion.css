@@ -153,6 +153,15 @@ body.home main{padding-top:0}
 .fcard .go{margin-top:18px;display:inline-flex;align-items:center;gap:10px;font-weight:600}
 .fcard .go .ic{width:18px;height:18px;transition:transform .3s}
 .fcard:hover .go .ic{transform:translateX(5px)}
+.fcard .fc-main{color:inherit;text-decoration:none}
+.fcard .fc-main::after{content:"";position:absolute;inset:0;z-index:1}
+.fcard .fc-main:focus-visible{outline:none}
+.fcard:focus-within{box-shadow:0 0 0 3px #fff,0 0 0 6px var(--garnet)}
+.fcard .fc-act{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.fcard .fc-act:has(.fc-book) .go{display:none}
+.fcard h3{font-size:clamp(1.45rem,1.9vw,2rem)}
+.fcard .fc-book{position:relative;z-index:2;margin-top:18px;background:#fff;color:var(--garnet);font-weight:600;font-size:.88rem;text-decoration:none;padding:9px 14px;border-radius:999px;white-space:nowrap}
+.fcard .fc-book:hover{background:var(--rose)}
 .fcard .go::before{content:"";width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.16);position:absolute;opacity:0}
 
 /* ---------- Big statement + counters ---------- */
@@ -208,7 +217,8 @@ body.home main{padding-top:0}
   .fcard{min-height:176px;padding:18px;border-radius:20px}
   .fcard h3{font-size:1.25rem}
   .fcard p,.fcard .num{display:none}
-  .fcard .go{margin-top:8px;font-size:.9rem}
+  .fcard .go{display:none}
+  .fcard .fc-book{margin-top:10px;font-size:.78rem;padding:7px 10px;white-space:normal;line-height:1.2}
   .fcard .tag{top:14px;right:14px;font-size:.7rem;padding:4px 8px}
   body.home .s-art{display:none}
   body.home .s-art .gchip{display:none}
@@ -540,3 +550,19 @@ img.p-ph{object-fit:cover;display:block;box-shadow:0 0 0 3px #fff,0 0 0 4px var(
 .tc-link{margin-top:auto;font-size:.9rem;font-weight:600;display:inline-flex;gap:6px;align-items:center;text-decoration:none;color:var(--garnet)}
 .tc-link .ic{width:16px;height:16px}
 @media (max-width:1000px){.tgrid{grid-template-columns:1fr}}
+
+/* "Ready? Book now" strip and cross-links between fields */
+.ready-sec{padding:28px 0}
+.ready{display:flex;align-items:center;justify-content:space-between;gap:20px;background:#fff;border:1px solid var(--line);border-radius:22px;padding:22px 26px}
+.ready b{display:block;font-size:1.15rem;color:var(--ink)}
+.ready span{display:block;color:var(--muted);margin-top:4px}
+.ready .btn{flex:none}
+.ready.xl{margin-top:28px}
+.jcard .j-go{margin-top:14px;align-self:flex-start}
+a.tag{text-decoration:none}a.tag:hover{background:var(--rose-2)}
+.topic .topic-go{display:inline-flex;gap:6px;align-items:center;margin-top:12px;font-weight:600}
+.topic .topic-go .ic{width:16px;height:16px}
+.form-done .done-promise{margin-top:6px;color:var(--muted)}
+.form-done .done-next{margin-top:16px;display:flex;flex-direction:column;align-items:center;gap:10px}
+.form-done .done-next p{margin:0;color:var(--text)}
+@media (max-width:640px){.ready{flex-direction:column;align-items:flex-start;padding:20px}.ready .btn{width:100%;justify-content:center}}

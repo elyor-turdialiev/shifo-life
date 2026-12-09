@@ -17,7 +17,7 @@ function read(form, d) {
   const old = str(d.interest, 60);              // the earlier single Contact form sent this
   if (form === 'academy') {
     const plan = one(d.plan, PLANS);
-    return { interest: plan ? 'academy-' + plan : 'academy', details: { level: one(d.level, ['unsure', 'a2', 'b1', 'b2', 'c1']), time: one(d.time, ['morning', 'afternoon', 'evening', 'weekend']) } };
+    return { interest: plan ? 'academy-' + plan : 'academy', details: { plan: d.plan === 'unsure' ? 'unsure' : '', level: one(d.level, ['unsure', 'a2', 'b1', 'b2', 'c1']), time: one(d.time, ['morning', 'afternoon', 'evening', 'weekend']) } };
   }
   if (form === 'abroad') {
     return { interest: 'abroad', details: { need: one(d.need, ['study', 'docs', 'diploma', 'settle', 'family', 'other']), where: one(d.where, ['uz', 'us', 'other']) } };
@@ -38,6 +38,9 @@ export default async (req) => {
   const at = p.created_at && !isNaN(Date.parse(p.created_at)) ? new Date(p.created_at).toISOString() : new Date().toISOString();
   const { interest, details } = read(form, d);
   const first = str(d.first, 60), last = str(d.last, 60);
+  // where the visitor came from: the page with the form, and the ad tags or site that sent them
+  details.page = /^\/[A-Za-z0-9_./-]{0,80}$/.test(str(d.page, 81)) ? str(d.page, 81) : '';
+  details.from = str(d.from, 120).replace(/[<>]/g, '');
   Object.keys(details).forEach(k => { if (!details[k]) delete details[k]; });
   const lead = {
     id, at, source: 'website', form,

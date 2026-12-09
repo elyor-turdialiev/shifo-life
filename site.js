@@ -260,19 +260,21 @@ const CONFIG = {
       document.getElementById('apply').scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
     document.querySelectorAll('a[data-plan]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); openSheet(a); }));
-    // Phone: a small "Free trial" bar once the plans are on screen, hidden again at the form itself
-    const bar = document.querySelector('[data-mbar]'), plans = document.getElementById('plans'), apply = document.getElementById('apply');
-    if (bar && plans && 'IntersectionObserver' in window) {
-      let past = false, atForm = false;
-      const sync = () => { bar.hidden = !(past && !atForm); };
-      new IntersectionObserver(([e]) => { past = e.isIntersecting || e.boundingClientRect.top < 0; sync(); }).observe(plans);
-      new IntersectionObserver(([e]) => { atForm = e.isIntersecting; sync(); }).observe(apply);
-    }
   } else {
     document.querySelectorAll('a[href^="#apply-"]').forEach(a => a.addEventListener('click', e => {
       if (location.hash === a.getAttribute('href')) { e.preventDefault(); fromHash(); }
     }));
   }
+
+  // Phone: a small sticky booking bar once its start section is on screen, hidden again while the form is
+  document.querySelectorAll('[data-mbar]').forEach(bar => {
+    const start = document.getElementById(bar.dataset.start) || document.querySelector('main section, section'), stop = document.getElementById(bar.dataset.stop);
+    if (!start || !('IntersectionObserver' in window)) return;
+    let past = false, atForm = false;
+    const sync = () => { bar.hidden = !(past && !atForm); };
+    new IntersectionObserver(([e]) => { past = bar.dataset.start ? (e.isIntersecting || e.boundingClientRect.top < 0) : (!e.isIntersecting && e.boundingClientRect.top < 0); sync(); }).observe(start);
+    if (stop) new IntersectionObserver(([e]) => { atForm = e.isIntersecting; sync(); }).observe(stop);
+  });
 
   const M = {
     need: { uz: 'Toʻldiring: ', ru: 'Заполните: ', en: 'Please add: ' },
@@ -286,9 +288,34 @@ const CONFIG = {
     phone: { uz: 'telefon raqami (kod bilan, masalan +998)', ru: 'номер телефона (с кодом, например +998)', en: 'a phone number with its country code (e.g. +998)' },
     contact: { uz: 'bogʻlanish usuli', ru: 'способ связи', en: 'how we should contact you' },
     plan: { uz: 'tarif', ru: 'тариф', en: 'a plan' },
+    reach: { uz: 'telefon yoki email', ru: 'телефон или email', en: 'a phone number or email' },
     consent: { uz: 'maxfiylik siyosatiga rozilik', ru: 'согласие с политикой конфиденциальности', en: 'your agreement to the privacy policy' }
   };
+  // Where this visitor came from: ad tags (utm_…) on the first page of the visit, else the site that linked here
+  const leadSource = () => {
+    try {
+      let s = sessionStorage.getItem('shifo-src');
+      const q = new URLSearchParams(location.search), tags = ['utm_source', 'utm_medium', 'utm_campaign'].map(k => q.get(k)).filter(Boolean);
+      if (s == null || tags.length) {   // the first page of the visit, or any page reached from a tagged ad
+        let ref = '';
+        try { const r = new URL(document.referrer); if (r.host && r.host !== location.host) ref = r.host.replace(/^www\./, ''); } catch (e) {}
+        s = (tags.length ? tags.join(' / ') : ref || 'direct').slice(0, 120);
+        sessionStorage.setItem('shifo-src', s);
+      }
+      return s;
+    } catch (e) { return ''; }
+  };
+  leadSource();
   const EMAIL = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/;
+  // What the person sees after sending: their name, and when and how we reply
+  const DONE = {
+    thanks: { uz: 'Rahmat, {name}!', ru: 'Спасибо, {name}!', en: 'Thank you, {name}!' },
+    telegram: { uz: '24 soat ichida Telegram orqali yozamiz.', ru: 'Мы напишем вам в Telegram в течение 24 часов.', en: 'We’ll message you on Telegram within 24 hours.' },
+    whatsapp: { uz: '24 soat ichida WhatsApp orqali yozamiz.', ru: 'Мы напишем вам в WhatsApp в течение 24 часов.', en: 'We’ll message you on WhatsApp within 24 hours.' },
+    call: { uz: '24 soat ichida qoʻngʻiroq qilamiz.', ru: 'Мы позвоним вам в течение 24 часов.', en: 'We’ll call you within 24 hours.' },
+    email: { uz: '24 soat ichida email orqali javob beramiz.', ru: 'Мы ответим вам по email в течение 24 часов.', en: 'We’ll email you within 24 hours.' },
+    any: { uz: '24 soat ichida siz bilan bogʻlanamiz.', ru: 'Мы свяжемся с вами в течение 24 часов.', en: 'We’ll get in touch within 24 hours.' }
+  };
   document.querySelectorAll('form.lead-form').forEach(form => {
     const msg = form.querySelector('.form-msg'), el = form.elements;
     const say = (text, cls) => { msg.textContent = text; msg.className = 'form-msg ' + cls; };
@@ -306,10 +333,9 @@ const CONFIG = {
       const out = [], v = k => (el[k] ? el[k].value : '').trim();
       const phone = v('phone'), digits = phone.replace(/\D/g, ''), how = el.contact ? el.contact.value : '';
       if (!v('first')) out.push('first');
-      if (!v('last')) out.push('last');
-      if (!EMAIL.test(v('email'))) out.push('email');
+      if ((v('email') || how === 'email') && !EMAIL.test(v('email'))) out.push('email');
       if ((el.phone.required || phone || how === 'call' || how === 'whatsapp') && (digits.length < 8 || digits.length > 15)) out.push('phone');
-      if (el.contact && !how) out.push('contact');
+      if (!el.phone.required && !phone && !v('email')) out.push('reach');
       if (el.plan && el.plan.required && !el.plan.value) out.push('plan');
       if (el.consent && !el.consent.checked) out.push('consent');
       return out;
@@ -319,25 +345,32 @@ const CONFIG = {
       form.querySelectorAll('.bad').forEach(x => { x.classList.remove('bad'); x.removeAttribute('aria-invalid'); });
       const bad = problems();
       if (bad.length) {
-        bad.forEach(k => { const f = k === 'contact' ? form.querySelector('[data-f="contact"]') : k === 'consent' ? el.consent.closest('.consent') : el[k]; f.classList.add('bad'); if (k !== 'contact' && k !== 'consent') f.setAttribute('aria-invalid', 'true'); });
+        bad.forEach(k => { const f = k === 'contact' ? form.querySelector('[data-f="contact"]') : k === 'consent' ? el.consent.closest('.consent') : k === 'reach' ? el.phone : el[k]; f.classList.add('bad'); if (k !== 'contact' && k !== 'consent') f.setAttribute('aria-invalid', 'true'); });
         if (bad.includes('plan') && form.classList.contains('in-sheet')) form.classList.remove('in-sheet');
         say((M.need[doc.lang] || M.need.en) + bad.map(k => FIELD[k][doc.lang] || FIELD[k].en).join(', ') + '.', 'err');
-        const first = bad[0] === 'contact' ? form.querySelector('[data-f="contact"] input') : bad[0] === 'consent' ? el.consent : el[bad[0]];
+        const first = bad[0] === 'contact' ? form.querySelector('[data-f="contact"] input') : bad[0] === 'consent' ? el.consent : bad[0] === 'reach' ? el.phone : el[bad[0]];
         first.focus();
         return;
       }
       const submit = form.querySelector('button[type="submit"]');
       submit.disabled = true; msg.className = 'form-msg';
       try {
-        form.querySelector('input[name="name"]').value = el.first.value.trim() + ' ' + el.last.value.trim();   // full name, for the email Netlify sends the team
+        form.querySelector('input[name="name"]').value = (el.first.value.trim() + ' ' + el.last.value.trim()).trim();   // full name, for the email Netlify sends the team
+        if (el.page) el.page.value = location.pathname;
+        if (el.from) el.from.value = leadSource();
+        const who = el.first.value.trim(), how = el.contact ? el.contact.value : '';
         const fd = new FormData(form);
         const res = await fetch('/', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(fd).toString() });
         if (!res.ok) throw new Error(res.status);
         // keep the chosen options visible; clear only what was typed
         form.querySelectorAll('input:not([type="radio"]):not([type="hidden"]):not([type="checkbox"]), textarea').forEach(x => { x.value = ''; });
         if (el.consent) el.consent.checked = false;
-        show('ok', 'ok');
-        if (done) { form.classList.add('done'); done.hidden = false; again.hidden = false; form.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+        if (done) {
+          const h = done.querySelector('[data-done-h]'), pr = done.querySelector('[data-done-p]');
+          if (h && who) h.textContent = (DONE.thanks[doc.lang] || DONE.thanks.en).replace('{name}', who);
+          if (pr) pr.textContent = (DONE[how] || DONE.any)[doc.lang] || (DONE[how] || DONE.any).en;
+          form.classList.add('done'); done.hidden = false; again.hidden = false; form.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        } else show('ok', 'ok');
       } catch (err) { show('err', 'err'); }
       finally { submit.disabled = false; }
     });

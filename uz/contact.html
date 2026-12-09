@@ -86,23 +86,25 @@
       <form name="contact" method="POST" data-netlify="true" netlify-honeypot="company" class="lead-form" novalidate>
         <input type="hidden" name="form-name" value="contact">
         <input type="hidden" name="name">
+        <input type="hidden" name="page">
+        <input type="hidden" name="from">
         <label class="hp" aria-hidden="true">Company <input name="company" tabindex="-1" autocomplete="off"></label>
         <div class="row2 names">
           <label><span class="lt"><span data-l="uz">Ism</span><span class="req" aria-hidden="true">*</span></span><input name="first" autocomplete="given-name" maxlength="60" required></label>
-          <label><span class="lt"><span data-l="uz">Familiya</span><span class="req" aria-hidden="true">*</span></span><input name="last" autocomplete="family-name" maxlength="60" required></label>
+          <label><span class="lt"><span data-l="uz">Familiya (ixtiyoriy)</span></span><input name="last" autocomplete="family-name" maxlength="60"></label>
         </div>
         <div class="row2">
-          <label><span class="lt">Email<span class="req" aria-hidden="true">*</span></span><input name="email" type="email" autocomplete="email" inputmode="email" maxlength="120" required placeholder="name@example.com"></label>
+          <label><span class="lt"><span data-l="uz">Email (ixtiyoriy)</span></span><input name="email" type="email" autocomplete="email" inputmode="email" maxlength="120" placeholder="name@example.com"></label>
           <label><span class="lt"><span data-l="uz">Telefon (ixtiyoriy)</span></span><input name="phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="40" placeholder="+998 90 123 45 67"></label>
         </div>
-        <fieldset class="opts-f" data-f="contact"><legend><span data-l="uz">Qanday bogʻlanaylik?</span><span class="req" aria-hidden="true">*</span></legend><div class="opts"><label><input type="radio" name="contact" value="telegram"><span>Telegram</span></label><label><input type="radio" name="contact" value="whatsapp"><span>WhatsApp</span></label><label><input type="radio" name="contact" value="call"><span><span data-l="uz">Qoʻngʻiroq</span></span></label><label><input type="radio" name="contact" value="email"><span>Email</span></label></div></fieldset>
+        <fieldset class="opts-f" data-f="contact"><legend><span data-l="uz">Qanday bogʻlanaylik?</span></legend><div class="opts"><label><input type="radio" name="contact" value="telegram"><span>Telegram</span></label><label><input type="radio" name="contact" value="whatsapp"><span>WhatsApp</span></label><label><input type="radio" name="contact" value="call"><span><span data-l="uz">Qoʻngʻiroq</span></span></label><label><input type="radio" name="contact" value="email"><span>Email</span></label></div></fieldset>
         <label class="tg-user" hidden><span data-l="uz">Telegram foydalanuvchi nomi (ixtiyoriy)</span><input name="telegram" autocomplete="off" maxlength="40" placeholder="@username"></label>
         <fieldset class="opts-f" data-f="topic"><legend><span data-l="uz">Mavzu</span></legend><div class="opts"><label><input type="radio" name="topic" value="media"><span><span data-l="uz">Media va hamkorlik</span></span></label><label><input type="radio" name="topic" value="guest"><span><span data-l="uz">Podkast mehmoni</span></span></label><label><input type="radio" name="topic" value="other" checked><span><span data-l="uz">Umumiy savol</span></span></label></div></fieldset>
         <label><span data-l="uz">Xabaringiz</span><textarea name="message" rows="3"></textarea></label>
         <label class="consent"><input type="checkbox" name="consent" value="yes" required><span><span data-l="uz"><a class="link" href="privacy.html" target="_blank">maxfiylik siyosati</a>ga roziman</span><span class="req" aria-hidden="true">*</span></span></label>
         <div class="submit-row"><button class="btn btn-p" type="submit"><span data-l="uz">Xabar yuborish</span><svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg></button></div>
         <p class="req-note"><span class="req" aria-hidden="true">*</span> <span data-l="uz">majburiy</span></p>
-        <div class="form-done" hidden><span class="done-ic"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg></span><h3><span data-l="uz">Rahmat!</span></h3></div>
+        <div class="form-done" hidden><span class="done-ic"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg></span><h3 data-done-h><span data-l="uz">Rahmat!</span></h3><p class="done-promise" data-done-p></p></div>
         <p class="form-msg" role="status" aria-live="polite"></p>
         <button class="link form-again" type="button" hidden><span data-l="uz">Yana yuborish</span></button>
       </form>

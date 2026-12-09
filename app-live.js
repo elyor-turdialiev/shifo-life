@@ -1245,7 +1245,10 @@
         level: [L('Darajasi', 'Уровень', 'Level'), { unsure: T('Bilmaydi', 'Не знает', 'Not sure'), a2: T('A2 yoki past', 'A2 или ниже', 'A2 or lower'), b1: 'B1', b2: 'B2', c1: 'C1' }],
         time: [L('Sinov vaqti', 'Время урока', 'Trial time'), { morning: T('Ertalab', 'Утром', 'Morning'), afternoon: T('Kunduzi', 'Днём', 'Afternoon'), evening: T('Kechqurun', 'Вечером', 'Evening'), weekend: T('Dam olish kuni', 'В выходные', 'Weekend') }],
         need: [L('Kerak', 'Нужно', 'Needs'), { study: T('Oʻqish yoʻllari', 'Пути учёбы', 'Study pathways'), docs: T('Reja va hujjatlar', 'План и документы', 'Planning and documents'), diploma: T('Diplomni baholatish', 'Оценка диплома', 'Diploma evaluation'), settle: T('Moslashish', 'Адаптация', 'Settling in'), family: T('Oila uchun', 'Для семьи', 'For the family'), other: T('Boshqa', 'Другое', 'Something else') }],
-        where: [L('Hozir', 'Сейчас в', 'Now in'), { uz: T('Oʻzbekiston', 'Узбекистан', 'Uzbekistan'), us: T('AQSh', 'США', 'USA'), other: T('Boshqa davlat', 'Другая страна', 'Another country') }]
+        where: [L('Hozir', 'Сейчас в', 'Now in'), { uz: T('Oʻzbekiston', 'Узбекистан', 'Uzbekistan'), us: T('AQSh', 'США', 'USA'), other: T('Boshqa davlat', 'Другая страна', 'Another country') }],
+        plan: [L('Tarif', 'Тариф', 'Plan'), { unsure: T('Tanlashga yordam kerak', 'Нужна помощь с выбором', 'Needs help choosing') }],
+        page: [L('Sahifa', 'Страница', 'Page'), {}],
+        from: [L('Qayerdan', 'Откуда', 'Came from'), { direct: T('Toʻgʻridan-toʻgʻri', 'Напрямую', 'Direct') }]
       };
       const REACH = { telegram: 'Telegram', whatsapp: 'WhatsApp', call: T('Qoʻngʻiroq', 'Звонок', 'Phone call'), email: 'Email' };
       const detailRows = ld => Object.entries(DET).filter(([k]) => ld.details && ld.details[k]).map(([k, [lbl, vals]]) => `<div><dt>${lbl}</dt><dd>${esc(vals[ld.details[k]] || ld.details[k])}</dd></div>`).join('')
