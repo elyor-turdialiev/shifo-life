@@ -155,7 +155,7 @@ html[lang="en"] [data-l]:not([data-l="en"]){display:none !important}
 .photo .cap .ic{width:16px;height:16px}
 
 /* Sections */
-.sec{padding:104px 0}
+.sec{padding:88px 0}
 .sec.alt{background:var(--blush)}
 .sec.sand{background:var(--sand)}
 .sec.dark{background:var(--garnet-deep);color:rgba(255,255,255,.82)}
@@ -235,11 +235,11 @@ html.anim-steps .steps:not(.in) li{opacity:0;transform:translateY(14px)}
 .ticks .ck .ic{width:14px;height:14px;stroke-width:2.4}
 
 /* Curriculum */
-.weeks{list-style:none;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
-.weeks li{display:flex;gap:12px;padding:14px 16px;border-radius:14px;background:#FBF8F8;border:1px solid var(--line);align-items:flex-start;font-size:.95rem;font-weight:500;color:var(--ink);line-height:1.35}
-.weeks li .n{flex:none;width:28px;height:28px;border-radius:8px;background:var(--rose);color:var(--garnet);font-weight:700;font-size:.85rem;display:grid;place-items:center}
-.weeks li.mile{background:var(--rose);border-color:#F1D3D6}
-.weeks li.mile .n{background:var(--garnet);color:#fff}
+.weeks{list-style:none;padding:0;margin:22px 0 0;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(6,auto);grid-auto-flow:column;column-gap:48px}
+.weeks li{display:flex;gap:14px;align-items:baseline;padding:12px 0;border-top:1px solid var(--line);font-size:.98rem;font-weight:500;color:var(--ink);line-height:1.4}
+.weeks li .n{flex:none;width:22px;color:var(--muted);font-weight:600;font-size:.88rem;font-variant-numeric:tabular-nums}
+.weeks li.mile .n{color:var(--garnet)}
+.weeks li.mile{color:var(--garnet)}
 .lvl-meta{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0 26px}
 
 /* Stepper */
@@ -429,7 +429,7 @@ form .btn{justify-self:start}
 .opts input:focus-visible + span{box-shadow:0 0 0 4px rgba(134,24,47,.18)}
 
 /* A field's own application block */
-.apply-grid{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);grid-template-areas:"intro form" "more form";grid-template-rows:auto 1fr;column-gap:56px;row-gap:0;align-items:start}
+.apply-grid{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);grid-template-areas:"intro form";align-items:center;column-gap:56px;row-gap:0}
 .apply-intro{grid-area:intro}.apply-grid > .formcard{grid-area:form}.apply-more{grid-area:more}
 .apply-grid > *,.lead-form label{min-width:0}
 .lead-form select{width:100%;min-width:0}
@@ -527,7 +527,7 @@ footer a:hover{color:#fff}
   html.anim-steps .steps:not(.in)::before{transform:scaleY(0)}
   .steps li{padding-left:62px}
   .steps li::before{position:absolute;left:0;top:0;margin:0}
-  .weeks{grid-template-columns:repeat(2,1fr)}
+  .weeks{grid-template-columns:1fr;grid-template-rows:none;grid-auto-flow:row}
   .fieldcard{grid-template-columns:1fr}
   .fieldcard .photo{min-height:180px;order:-1}
 }
@@ -548,7 +548,7 @@ footer a:hover{color:#fff}
   .menu-btn[aria-expanded="true"] span:nth-child(2){opacity:0}
   .menu-btn[aria-expanded="true"] span:nth-child(3){transform:translateY(-7px) rotate(-45deg)}
   .hero .wrap,.split,.contact-grid,.panel,.stepper,.founders,.word,.apply-grid{grid-template-columns:minmax(0,1fr);gap:40px}
-  .apply-grid{grid-template-areas:"intro" "form" "more";grid-template-rows:auto;gap:24px}
+  .apply-grid{grid-template-areas:"intro" "form";gap:24px}
   .usp{grid-template-columns:1fr;gap:28px;max-width:620px}
   .next-steps{margin-top:20px}
   .hero .wrap{padding-top:48px;padding-bottom:64px}
@@ -565,7 +565,7 @@ footer a:hover{color:#fff}
 @media (max-width:640px){
   body{font-size:16px}
   html{scroll-padding-top:140px}
-  .sec{padding:72px 0}
+  .sec{padding:60px 0}
   .band{padding-bottom:72px}
   .wrap{padding:0 20px}
   .row2,.weeks,.topicgrid{grid-template-columns:1fr}
@@ -720,8 +720,6 @@ html.anim-steps .steps.flow:not(.in) > li::before{background:#EBDDE0;color:var(-
 /* Course: on phones show 4 topics, then "Show all" */
 .wk-more{display:none}
 @media (max-width:700px){
-  .weeks:not(.open) li:nth-child(n+5){display:none}
-  .wk-more{display:inline-block;margin-top:14px}
   /* Plans: swipe sideways */
   .plans[data-snap]{display:flex;max-width:none;overflow-x:auto;scroll-snap-type:x mandatory;gap:14px;margin:0 -20px;padding:4px 20px 18px;scrollbar-width:none}
   .plans[data-snap]::-webkit-scrollbar{display:none}

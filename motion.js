@@ -144,31 +144,24 @@
     }).catch(() => {});
   }
 
-  /* Scroll-driven steps (levels, routes, topics): the part you are reading lights up in the sticky list,
-     and the line fills as you go. No clicks needed; clicking a step still jumps to it. */
+  /* Steps that light up as you scroll: the line runs from the first marker to the last and fills
+     up to the part you are reading; earlier steps stay lit. Nothing to click. */
   document.querySelectorAll('[data-scrolly]').forEach(box => {
-    const links = [...box.querySelectorAll('.sc-rail a')], panels = [...box.querySelectorAll('.sc-panel')];
-    const set = i => {
-      links.forEach((a, k) => { a.toggleAttribute('aria-current', k === i); if (k === i) a.setAttribute('aria-current', 'step'); a.classList.toggle('done', k < i); });
-      panels.forEach((p, k) => p.classList.toggle('on', k === i));
-      box.style.setProperty('--p', panels.length > 1 ? i / (panels.length - 1) : 1);
-      const a = links[i], rail = a && a.closest('ol');
-      if (rail && rail.scrollWidth > rail.clientWidth) rail.scrollTo({ left: a.offsetLeft - 16, behavior: reduce ? 'auto' : 'smooth' });
-    };
+    const rows = [...box.querySelectorAll('.sc-panel')], nodes = rows.map(r => r.querySelector('.tl-node'));
     const pick = () => {
-      const mid = innerHeight * .42;
+      const mid = innerHeight * .45, top = box.getBoundingClientRect().top;
+      const c = nodes.map(n => { const r = n.getBoundingClientRect(); return r.top + r.height / 2; });
+      box.style.setProperty('--t', (c[0] - top) + 'px');
+      box.style.setProperty('--h', Math.max(0, c[c.length - 1] - c[0]) + 'px');
       let best = 0;
-      panels.forEach((p, k) => { if (p.getBoundingClientRect().top <= mid) best = k; });
-      set(best);
+      rows.forEach((r, k) => { if (r.getBoundingClientRect().top <= mid) best = k; });
+      rows.forEach((r, k) => { r.classList.toggle('on', k === best); r.classList.toggle('done', k < best); });
+      const span = c[c.length - 1] - c[0];
+      box.style.setProperty('--p', span > 0 ? Math.max(0, Math.min(1, (mid - c[0]) / span)).toFixed(3) : 1);
     };
     let t = false;
     addEventListener('scroll', () => { if (!t) { t = true; requestAnimationFrame(() => { t = false; pick(); }); } }, { passive: true });
-    addEventListener('resize', pick);
-    links.forEach((a, k) => a.addEventListener('click', e => {
-      e.preventDefault();
-      const y = panels[k].getBoundingClientRect().top + scrollY - innerHeight * .3;
-      scrollTo({ top: y, behavior: reduce ? 'auto' : 'smooth' });
-    }));
+    addEventListener('resize', pick); addEventListener('load', pick);
     pick();
   });
 

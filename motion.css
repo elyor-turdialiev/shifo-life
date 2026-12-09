@@ -582,40 +582,37 @@ a.tag{text-decoration:none}a.tag:hover{background:var(--rose-2)}
 body:not(.home) .slider.single .s-grid{padding-top:48px}
 @media (max-width:1000px){body:not(.home) .slider.single .s-grid{padding-top:32px}}
 
-/* Scroll-driven steps: sticky list on the left lights up the part you are reading */
-.scrolly{display:grid;grid-template-columns:250px minmax(0,1fr);gap:48px;align-items:start}
-.sc-rail{position:sticky;top:calc(var(--head) + 96px)}
-.sc-rail ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px;position:relative;z-index:1}
-.sc-rail a{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:12px;text-decoration:none;color:var(--muted);font-weight:500;transition:background .3s,color .3s}
-.sc-rail a:hover{color:var(--ink)}
-.sc-rail .dot{width:28px;height:28px;border-radius:50%;background:var(--rose-2);border:3px solid var(--blush);display:grid;place-items:center;font-weight:700;color:var(--garnet);font-size:.82rem;flex:none;transition:background .3s,color .3s,transform .3s}
-.scrolly:not(.numbered) .sc-rail .dot{width:16px;height:16px;margin:0 6px}
-.sc-rail a[aria-current]{background:#fff;color:var(--garnet);font-weight:600;box-shadow:0 8px 20px -14px rgba(94,15,31,.5)}
-.sc-rail a[aria-current] .dot,.sc-rail a.done .dot{background:var(--garnet);color:#fff}
-.sc-rail a[aria-current] .dot{transform:scale(1.12)}
-.sc-line{position:absolute;left:25px;top:24px;bottom:24px;width:2px;background:var(--line);border-radius:2px}
-.scrolly:not(.numbered) .sc-line{left:25px}
-.sc-line i{display:block;height:100%;background:var(--garnet);transform:scaleY(var(--p,0));transform-origin:top;transition:transform .5s cubic-bezier(.2,.8,.2,1)}
-.sc-rail{padding-left:0}
-.sc-rail ol li{position:relative}
-.sc-panels{display:flex;flex-direction:column;gap:28px}
-.sc-panel{opacity:.5;transform:scale(.985);transition:opacity .5s ease,transform .5s ease}
-.sc-panel.on{opacity:1;transform:none}
-.sc-panel > [role],.sc-panel > div{margin:0}
+/* Steps that light up as you scroll: one line down the left, a marker per step, the line fills as you read */
+.scrolly{position:relative;display:flex;flex-direction:column;gap:20px;--x:24px}
+.sc-line{position:absolute;left:calc(var(--x) - 1px);top:var(--t,0);height:var(--h,0);width:2px;background:var(--line);border-radius:2px}
+.sc-line i{display:block;height:100%;background:var(--garnet);transform:scaleY(var(--p,0));transform-origin:top;transition:transform .35s cubic-bezier(.2,.8,.2,1)}
+.sc-panel{display:grid;grid-template-columns:calc(var(--x) * 2 + 24px) minmax(0,1fr);align-items:start}
+.tl-node{position:relative;z-index:1;margin-top:30px;justify-self:start;width:14px;height:14px;margin-left:calc(var(--x) - 7px);border-radius:50%;background:#fff;border:2px solid #D9C3C7;transition:background .35s,border-color .35s,transform .35s}
+.scrolly.numbered .tl-node{width:48px;height:48px;margin-left:0;margin-top:22px;display:grid;place-items:center;font-weight:700;font-size:1rem;color:var(--muted);font-stretch:151%}
+.sc-panel.on .tl-node,.sc-panel.done .tl-node{background:var(--garnet);border-color:var(--garnet);color:#fff}
+.sc-panel.on .tl-node{transform:scale(1.1)}
+.tl-body{transition:opacity .45s ease}
+.sc-panel:not(.on):not(.done) .tl-body{opacity:.55}
 .sc-panel .step-card{min-height:0}
+.tl-body > .panel{margin:0}
 @media (max-width:1000px){
-  .scrolly{grid-template-columns:minmax(0,1fr);gap:16px}
-  .sc-rail{top:calc(var(--head) + 50px);z-index:20;margin:0 -20px;padding:8px 20px;background:rgba(255,255,255,.94);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
-  .sc-rail ol{flex-direction:row;overflow-x:auto;scrollbar-width:none;gap:6px}
-  .sc-rail ol::-webkit-scrollbar{display:none}
-  .sc-rail a{white-space:nowrap;padding:7px 12px;font-size:.9rem}
-  .sc-rail .dot{width:24px;height:24px;border-width:2px;font-size:.75rem}
-  .scrolly:not(.numbered) .sc-rail .dot{display:none}
-  .sc-line{display:none}
-  .sc-panel{opacity:.7}
+  .scrolly{--x:16px;gap:14px}
+  .sc-panel{grid-template-columns:44px minmax(0,1fr)}
+  .scrolly.numbered .tl-node{width:34px;height:34px;font-size:.82rem;margin-top:18px}
+  .tl-node{margin-top:24px}
+  .sc-panel:not(.on):not(.done) .tl-body{opacity:.7}
 }
-@media (prefers-reduced-motion:reduce){.sc-panel,.sc-line i{transition:none}}
-.sec.dark .sc-rail a{color:rgba(255,255,255,.7)}
+@media (prefers-reduced-motion:reduce){.tl-body,.tl-node,.sc-line i{transition:none}}
+.panel.lvl{display:block}
+.step-card.tl-card{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:40px;align-items:center}
+.step-card.tl-card h3{margin-top:0}
+@media (max-width:800px){.step-card.tl-card{grid-template-columns:minmax(0,1fr);gap:14px}}
+.panel.lvl .muted{max-width:72ch}
+.lvl-note{margin:14px 0 0;font-size:.92rem;font-weight:600;color:var(--garnet)}
+
+/* About: vision and mission, plain */
+.vm .vm-card::before,.vm .vm-card::after{display:none}
+.vm .vm-card .who{font-size:1.25rem;color:var(--garnet)}
 
 /* Path to nursing: the line fills and the steps light up as you scroll */
 .steps.flow::after{content:"";position:absolute;top:28px;left:20px;right:calc((100% - (var(--n) - 1) * 24px) / var(--n) - 20px);height:2px;background:var(--garnet);transform-origin:left;transform:scaleX(var(--p,0));transition:transform .25s linear;z-index:0}
