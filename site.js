@@ -453,7 +453,7 @@ function onSwipe(el, fn) {
 }
 
 /* Plan cards on phones: dots under the row show which card you are on; tap a dot to jump */
-document.querySelectorAll('[data-snap], .rows, .topicgrid, .journey, .goals, .team, .fields4').forEach(row => {
+document.querySelectorAll('[data-snap], .rows, .topicgrid, .journey, .goals, .team').forEach(row => {
   const cards = [...row.children]; if (cards.length < 2) return;
   const dots = document.createElement('div'); dots.className = 'snap-dots'; dots.setAttribute('aria-hidden', 'true');
   cards.forEach((c, i) => { const b = document.createElement('i'); b.addEventListener('click', () => row.scrollTo({ left: c.offsetLeft - (row.clientWidth - c.clientWidth) / 2, behavior: 'smooth' })); dots.appendChild(b); });
