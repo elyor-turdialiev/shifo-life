@@ -682,3 +682,33 @@ body:not(.home) .slider.single .s-grid{padding-top:48px}
 .sec.dark .steps.flow p .link{color:#F7C9CF}
 @media (prefers-reduced-motion:reduce){.s-tabs button[aria-selected="true"] .track i{animation:none;transform:none}}
 main{overflow-x:clip}
+
+/* Phone polish (Dec 2026) */
+/* Our name: one column, no second big pomegranate under the hero's */
+.meaning{display:block;max-width:980px}
+.m-pos{margin:14px 0 0;font-size:.82rem;color:var(--muted);font-weight:500;letter-spacing:.02em}
+.m-def{display:block;margin-top:4px;font-size:clamp(1.3rem,2.4vw,1.6rem);font-weight:500;color:var(--ink);font-stretch:125%}
+@media (max-width:600px){.m-word{font-size:3.4rem;font-stretch:125%}.m-text{font-size:1.02rem}}
+/* founders' numbers: one even row on phones */
+@media (max-width:600px){.bigstat{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.bigstat b{font-size:1.75rem}.bigstat span{font-size:.8rem;line-height:1.35;display:block;margin-top:4px}}
+/* journey cards: same height, button always at the bottom and inside the card */
+.jcard .j-go{max-width:100%;white-space:normal;text-align:center;justify-content:center}
+@media (max-width:1000px){
+  .journey,.goals,.team,.topicgrid,.rows{align-items:stretch !important}
+  .journey > *,.goals > *,.team > *,.topicgrid > *,.rows > *{height:auto !important}
+  .jcard .j-go{width:100%}
+}
+/* plan cards on phones: room for the badge above each card */
+@media (max-width:1000px){.plans[data-snap]{padding-top:22px}}
+/* path steps: same size whether lit or not */
+.steps.flow > li:not(.lit)::before{transform:none}
+/* field-page art on phones: labels sit in the corners, never over the middle */
+@media (max-width:1000px){
+  .s-art .gchip{top:2% !important;bottom:auto !important;left:0 !important;right:auto !important}
+  .s-art .gchip + .gchip{top:auto !important;bottom:2% !important;left:auto !important;right:0 !important}
+}
+@media (max-width:1000px){
+  .s-art .gchip + .gchip + .gchip{display:none !important}
+  .jcard .j-go{font-size:.95rem;padding:14px 16px}
+  .jcard .j-go .ic{display:none}
+}
