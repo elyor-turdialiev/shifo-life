@@ -681,3 +681,4 @@ body:not(.home) .slider.single .s-grid{padding-top:48px}
 .ready .btn-o:hover{background:var(--rose)}
 .sec.dark .steps.flow p .link{color:#F7C9CF}
 @media (prefers-reduced-motion:reduce){.s-tabs button[aria-selected="true"] .track i{animation:none;transform:none}}
+main{overflow-x:clip}
