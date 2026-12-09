@@ -61,7 +61,8 @@ const DEFAULT_PACKAGES = [
   { id: 'general', name: 'General English', price: 250, parts: { teach: 8, speak: 2, mentor: 1 } },
   { id: 'medical', name: 'Medical English', price: 300, parts: { teach: 8, speak: 2, mentor: 1 } },
   { id: 'intense', name: 'Medical English Intense', price: 360, parts: { teach: 12, speak: 3, mentor: 2 } },
-  { id: 'program-3m', name: '3-Month Program', price: 990, months: 3, parts: { teach: 12, speak: -1, mentor: 1 } }
+  { id: 'program-3m', name: '3-Month Program', price: 990, months: 3, parts: { teach: 12, speak: -1, mentor: 1 } },
+  { id: 'club', name: 'Speaking Club membership', price: 59.99, parts: { teach: 0, speak: -1, mentor: 0 } }
 ];
 const UNL = -1;
 /* the student funnel: website applications and leads added by hand */
@@ -88,7 +89,7 @@ const counted = l => l.status === 'taught' || l.status === 'late';
 const amountOf = l => (l.kind || 'teach') === 'mentor' ? 1 : (l.minutes || 60) / 60;
 function balance(pkgs, payments, schedule) {
   const used = {}, cover = coverage(pkgs, payments), months = new Set(Object.keys(cover));
-  schedule.filter(counted).forEach(l => { const m = monthKey(l.start); months.add(m); const u = used[m] || (used[m] = { teach: 0, speak: 0, mentor: 0 }); u[l.kind || 'teach'] += amountOf(l); });
+  schedule.filter(l => counted(l) && !l.club).forEach(l => { const m = monthKey(l.start); months.add(m); const u = used[m] || (used[m] = { teach: 0, speak: 0, mentor: 0 }); u[l.kind || 'teach'] += amountOf(l); });
   const carry = { teach: 0, speak: 0, mentor: 0 }, out = [];
   [...months].sort().forEach(m => {
     const cv = cover[m], pay = cv && cv.pay, P = cv && cv.P;
@@ -105,6 +106,38 @@ function balance(pkgs, payments, schedule) {
   });
   return out.reverse();
 }
+
+/* ---------- Speaking club: shared weekly sessions for every student with access ----------
+   Times are kept in the club's own time zone (Tashkent); everyone sees them in their own local time.
+   Current students (lessons in the last/next 5 weeks, or a package with speaking club this month) join free;
+   anyone else needs a paid package that includes speaking club (e.g. the Speaking Club membership).
+   Attendance does not use up a student's package hours; the host teacher is counted once per session. */
+const CLUB_DEFAULT = { tz: 'Asia/Tashkent', minutes: 90, sessions: [{ day: 6, time: '19:00' }, { day: 7, time: '17:00' }], link: '', hosts: [] };
+const tzOff = (ms, tz) => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    .formatToParts(new Date(ms)).map(x => [x.type, x.value]));
+  return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute, +p.second) - Math.floor(ms / 1000) * 1000;
+};
+const WD = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 7 };
+/* the club's sessions that end after `from`, soonest first */
+function clubTimes(club, from, n) {
+  const out = [], tz = club.tz || 'Asia/Tashkent', mins = club.minutes || 90;
+  for (let k = -1; k < 60 && out.length < n * 3; k++) {
+    const ms = from + k * 864e5;
+    const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'short', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(ms)).map(x => [x.type, x.value]));
+    (club.sessions || []).filter(x => x.day === WD[p.weekday]).forEach(x => {
+      const [hh, mm] = x.time.split(':').map(Number), t0 = Date.UTC(+p.year, +p.month - 1, +p.day, hh, mm);
+      const t = t0 - tzOff(t0 - tzOff(t0, tz), tz);
+      if (t + mins * 60000 > from && !out.some(o => o === t)) out.push(t);
+    });
+  }
+  return out.sort((a, b) => a - b).slice(0, n).map(t => ({ start: new Date(t).toISOString(), minutes: mins }));
+}
+const clubClean = (C, old) => ({
+  tz: 'Asia/Tashkent', minutes: Math.min(180, Math.max(30, Math.round(+C.minutes || old.minutes || 90))),
+  sessions: (Array.isArray(C.sessions) ? C.sessions : old.sessions).slice(0, 7).map(x => ({ day: Math.min(7, Math.max(1, Math.round(+x.day) || 6)), time: /^([01]\d|2[0-3]):[0-5]\d$/.test(x.time || '') ? x.time : '19:00' })),
+  link: typeof C.link === 'string' ? C.link.trim().slice(0, 500) : old.link,
+  hosts: (Array.isArray(C.hosts) ? C.hosts : old.hosts).filter(h => ID.test(h)).slice(0, 10) });
 
 /* public list of published student reviews, for the Academy page */
 const shown = r => ({ name: r.name, level: r.level, stars: r.stars, text: r.text, at: r.at });
@@ -151,12 +184,14 @@ export default async (req) => {
 
   /* the package list: saved by the CEO/admin; a list saved before the 3-month program existed gets it added once */
   /* prices saved before rounding (249.99, 299.99, 359.99, 990.11) read as whole numbers; deliberate cents like 299.50 stay */
-  const roundOld = list => list.map(p => { const n = +p.price, r = Math.round(n); return Number.isFinite(n) && n !== r && Math.abs(n - r) <= 0.2 ? { ...p, price: r } : p; });
+  const roundOld = list => list.map(p => { if (p.id === 'club') return p; const n = +p.price, r = Math.round(n); return Number.isFinite(n) && n !== r && Math.abs(n - r) <= 0.2 ? { ...p, price: r } : p; });
   const getPkgs = async () => {
     const st = await store.get('crm/packages', { type: 'json' });
     if (!st) return DEFAULT_PACKAGES;
-    if (Array.isArray(st)) return roundOld(st.some(p => p.id === 'program-3m') ? st : st.concat(DEFAULT_PACKAGES.filter(p => p.id === 'program-3m')));
-    return st.list ? roundOld(st.list) : DEFAULT_PACKAGES;
+    // a list saved before the Speaking Club membership existed shows it until the list is saved again
+    const withClub = list => list.some(p => p.id === 'club') ? list : list.concat(DEFAULT_PACKAGES.filter(p => p.id === 'club'));
+    if (Array.isArray(st)) return withClub(roundOld(st.some(p => p.id === 'program-3m') ? st : st.concat(DEFAULT_PACKAGES.filter(p => p.id === 'program-3m'))));
+    return st.list ? (st.club ? roundOld(st.list) : withClub(roundOld(st.list))) : DEFAULT_PACKAGES;
   };
   const getAssign = async () => (await store.get('crm/assign', { type: 'json' })) || {};
   /* chat: one thread per student, shared by the student, their teacher and the admin team.
@@ -172,6 +207,18 @@ export default async (req) => {
   /* each teacher's own class room (Zoom, Meet...): a lesson without its own link uses its teacher's room */
   const getRooms = async () => (await store.get('crm/rooms', { type: 'json' })) || {};
   const withRoom = (l, sid, assign, rooms) => l.link ? l : { ...l, room: rooms[((l.teacher || assign[sid] || {}).id) || ''] || '' };
+  const getClub = async () => ({ ...CLUB_DEFAULT, ...((await store.get('crm/club', { type: 'json' })) || {}) });
+  const clubAccess = async (sid, pkgs) => {
+    const [payments, schedule] = await Promise.all([read(sid, 'payments'), read(sid, 'schedule')]), now = Date.now();
+    const cv = coverage(pkgs || await getPkgs(), payments)[monthKey(now)];
+    if (cv && cv.P && (+cv.P.parts.speak === UNL || +cv.P.parts.speak > 0) && ['paid', 'partial'].includes(cv.pay.status)) return true;
+    return schedule.some(l => !l.club && Math.abs(Date.parse(l.start) - now) < 35 * 864e5);
+  };
+  const clubRoster = async () => {
+    const people = Object.values((await store.get('crm/people', { type: 'json' })) || {}).filter(p => p && p.kind !== 'teacher' && p.active !== false && ID.test(p.id));
+    const pkgs = await getPkgs(), ok = await Promise.all(people.map(p => clubAccess(p.id, pkgs)));
+    return people.filter((p, i) => ok[i]).map(p => ({ id: p.id, name: p.name })).sort((a, b) => a.name.localeCompare(b.name));
+  };
   /* a teacher (not admin, CEO or account manager) reaches only students assigned to them, or not yet assigned */
   const allowed = (sid, assign) => !me.limited || !assign[sid] || assign[sid].id === me.id;
 
@@ -188,6 +235,10 @@ export default async (req) => {
       balance: balance(pkgs, payments, schedule), packages: pkgs.map(p => ({ id: p.id, name: p.name, parts: p.parts, months: lengthOf(p), ...(me.money || !me.teacher ? { price: p.price } : {}) })),
       teacher: assign[sid] || null };
     if (!me.teacher || me.money) out.payments = payments;   // students see their own; among staff: CEO, admin, account managers
+    if (!me.teacher) {
+      const club = await getClub(), access = await clubAccess(sid, pkgs);
+      out.club = { access, next: clubTimes(club, Date.now(), 4), sessions: club.sessions, tz: club.tz, minutes: club.minutes, link: access ? club.link : '' };
+    }
     return out;
   };
 
@@ -269,7 +320,15 @@ export default async (req) => {
         lessons.sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
         toMark.sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
         review.sort((a, b) => Date.parse(b.submission.at) - Date.parse(a.submission.at));
-        return json(200, { review, lessons: lessons.slice(0, 50), toMark: toMark.slice(0, 50), room: rooms[me.id] || '', self: me.id });
+        const club = await getClub(), host = club.hosts.includes(me.id) || me.manage;
+        let clubOut = null;
+        if (host) {
+          const past = clubTimes(club, now - 8 * 864e5, 6).filter(x => Date.parse(x.start) + x.minutes * 60000 <= now).slice(-3);
+          const att = await Promise.all(past.map(x => store.get(`club/att/${Date.parse(x.start)}`, { type: 'json' })));
+          clubOut = { next: clubTimes(club, now, 2), link: club.link, sessions: club.sessions, tz: club.tz, minutes: club.minutes, hosts: club.hosts, manage: !!me.manage,
+            roster: await clubRoster(), past: past.map((x, i) => ({ ...x, present: (att[i] && att[i].present) || [], marked: !!att[i] })) };
+        }
+        return json(200, { review, lessons: lessons.slice(0, 50), toMark: toMark.slice(0, 50), room: rooms[me.id] || '', self: me.id, club: clubOut });
       }
 
       if (action === 'leads') {                       // the funnel: CEO, admin, account managers
@@ -283,7 +342,7 @@ export default async (req) => {
         const [assign, pkgs] = await Promise.all([getAssign(), getPkgs()]);
         const every = await studentIds(assign, q.ids);
         const sids = every.filter(sid => allowed(sid, assign)), hidden = every.filter(sid => !allowed(sid, assign));
-        const rows = {}, teachers = {}, totals = { paid: 0, due: 0, overdue: 0, partial: 0, count: 0 }, now = Date.now();
+        const rows = {}, teachers = {}, totals = { paid: 0, due: 0, overdue: 0, partial: 0, count: 0 }, now = Date.now(), clubSeen = new Set();
         await Promise.all(sids.map(async sid => {
           const [schedule, payments] = await Promise.all([read(sid, 'schedule'), read(sid, 'payments')]);
           const bal = balance(pkgs, payments, schedule), cur = bal.find(x => x.month === month) || null;
@@ -297,6 +356,7 @@ export default async (req) => {
           schedule.filter(l => counted(l) && monthKey(l.start) === month).forEach(l => {
             const t = l.teacher || assign[sid] || { id: '-', name: '' };
             if (me.limited && t.id !== me.id) return;
+            if (l.club) { if (clubSeen.has(t.id + l.start)) return; clubSeen.add(t.id + l.start); }
             const T = teachers[t.id] || (teachers[t.id] = { id: t.id, name: t.name, lessons: 0, late: 0, teach: 0, speak: 0, mentor: 0, students: [] });
             T.lessons++; if (l.status === 'late') T.late++;
             T[l.kind || 'teach'] = r2(T[l.kind || 'teach'] + amountOf(l));
@@ -438,7 +498,7 @@ export default async (req) => {
         parts: Object.fromEntries(PARTS.map(k => { const v = +((p.parts || {})[k]); return [k, v === UNL ? UNL : Math.max(0, Math.min(200, Math.round((v || 0) * 4) / 4))]; }))
       })).filter(p => p.name);
       if (!list.length) return fail(400, 'packages');
-      await store.setJSON('crm/packages', { v: 2, list });
+      await store.setJSON('crm/packages', { v: 2, club: true, list });
       return json(200, { packages: list });
     }
 
@@ -488,6 +548,33 @@ export default async (req) => {
       if (link) rooms[who] = link; else delete rooms[who];
       await store.setJSON('crm/rooms', rooms);
       return json(200, { room: rooms[who] || '', teacher: who });
+    }
+
+    if (action === 'club-save') {                     // CEO, admin, managers: times, Zoom link, host teachers
+      if (!me.manage) return fail(403, 'manager');
+      const club = clubClean(b.club || {}, await getClub());
+      if (club.link && !/^https:\/\/\S+$/i.test(club.link)) return fail(400, 'link');
+      await store.setJSON('crm/club', { ...club, updated: new Date().toISOString(), by: me.name || me.email });
+      return json(200, { club });
+    }
+    if (action === 'club-mark') {                     // after a session: who came (adds a taught speaking lesson to each)
+      const club = await getClub();
+      if (!club.hosts.includes(me.id) && !me.manage) return fail(403, 'host');
+      const startMs = Date.parse(b.start), now = Date.now();
+      const real = clubTimes(club, now - 10 * 864e5, 12).some(x => Date.parse(x.start) === startMs);
+      if (!real || startMs > now) return fail(400, 'session');
+      const roster = await clubRoster(), ok = new Set(roster.map(r => r.id));
+      const present = [...new Set((Array.isArray(b.present) ? b.present : []).filter(x => ok.has(x)))];
+      const key = `club/att/${startMs}`, before = ((await store.get(key, { type: 'json' })) || {}).present || [];
+      const id = 'club-' + startMs.toString(36), start = new Date(startMs).toISOString();
+      const host = { id: me.id, name: me.name || me.email };
+      await Promise.all([...new Set(before.concat(present))].map(async x => {
+        const list = await read(x, 'schedule'), has = list.some(l => l.id === id);
+        if (present.includes(x) && !has) await write(x, 'schedule', list.concat({ id, start, minutes: club.minutes, title: 'Speaking club', link: '', note: '', kind: 'speak', status: 'taught', teacher: host, club: true, marked: { by: host.name, at: new Date().toISOString() } }).sort((p, q) => Date.parse(p.start) - Date.parse(q.start)));
+        if (!present.includes(x) && has) await write(x, 'schedule', list.filter(l => l.id !== id));
+      }));
+      await store.setJSON(key, { present, by: host.name, at: new Date().toISOString() });
+      return json(200, { present });
     }
 
     const sid = target(b.student); if (!sid) return fail(400, 'student');

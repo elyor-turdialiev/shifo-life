@@ -242,10 +242,11 @@ const CONFIG = {
   if (sheet && aform && typeof sheet.showModal === 'function') {
     const slot = sheet.querySelector('[data-sheet-slot]');
     const openSheet = a => {
-      const card = a.closest('.plan');   // the phone bar has no plan: the sheet then shows the plan choice
+      const card = a.closest('.plan') || (a.dataset.plan === 'club' && document.querySelector('[data-sheet-card]'));   // the phone bar has no plan: the sheet then shows the plan choice
       if (card) pick(aform, 'plan', a.dataset.plan);
       sheet.querySelector('[data-sheet-name]').textContent = card ? card.querySelector('h3').textContent : 'Shifo Academy';
-      sheet.querySelector('[data-sheet-price]').textContent = card ? card.querySelector('.price').innerText.replace(/\s+/g, ' ').trim() : '';
+      const pr = card && (card.querySelector('.price') || (card.closest('.club-wrap') && card.closest('.club-wrap').querySelector('.price')));
+      sheet.querySelector('[data-sheet-price]').textContent = pr ? pr.innerText.replace(/\s+/g, ' ').trim() : '';
       sheet.querySelector('[data-sheet-change]').hidden = !card;
       aform.querySelector('.form-msg').className = 'form-msg';
       aform.classList.toggle('in-sheet', !!card); aform.classList.add('sheeted'); slot.appendChild(aform);
@@ -499,4 +500,23 @@ document.querySelectorAll('[data-snap], .rows, .topicgrid, .journey, .goals, .te
     [...dots.children].forEach((d, i) => d.classList.toggle('on', i === best));
   };
   row.addEventListener('scroll', () => requestAnimationFrame(mark), { passive: true }); mark();
+});
+
+// Speaking club times: Tashkent is fixed; New York and the visitor's own time are worked out for the next session
+document.querySelectorAll('[data-club-day]').forEach(el => {
+  try {
+    const day = +el.dataset.clubDay, [hh, mm] = el.dataset.clubAt.split(':').map(Number), now = Date.now();
+    let t = 0;
+    for (let k = 0; k < 8 && !t; k++) { const d = new Date(now + k * 864e5 + 5 * 3600e3), wd = d.getUTCDay() || 7;
+      if (wd === day) { const x = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), hh - 5, mm); if (x + 90 * 60000 > now) t = x; } }
+    if (!t) return;
+    const lang = document.documentElement.lang || 'en', loc = { uz: 'uz-Latn-UZ', ru: 'ru-RU', en: 'en-US' }[lang] || 'en-US';
+    const hm = tz => new Date(t).toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', timeZone: tz });
+    el.querySelector('[data-ny]').textContent = hm('America/New_York');
+    const here = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (here && here !== 'Asia/Tashkent' && here !== 'America/New_York') {
+      const you = el.querySelector('[data-you]'), wd = new Date(t).toLocaleDateString(loc, { weekday: 'long', timeZone: here });
+      you.textContent = ({ uz: 'Sizning vaqtingiz: ', ru: 'По вашему времени: ', en: 'Your time: ' }[lang] || 'Your time: ') + wd + ', ' + hm(here); you.hidden = false;
+    }
+  } catch (e) {}
 });

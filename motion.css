@@ -712,3 +712,18 @@ main{overflow-x:clip}
   .jcard .j-go{font-size:.95rem;padding:14px 16px}
   .jcard .j-go .ic{display:none}
 }
+
+/* Academy: Speaking club */
+.club-wrap{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:56px;align-items:center}
+.club-intro .actions{margin-top:26px}
+.club-note{margin-top:16px;color:var(--muted);font-size:.95rem;max-width:52ch}
+.club-times{display:grid;gap:14px}
+.club-time{background:#fff;border:1px solid var(--line);border-radius:22px;padding:22px 24px}
+.ct-day{font-weight:600;color:var(--garnet);margin:0 0 10px;font-size:1.05rem}
+.ct-row{display:flex;align-items:baseline;gap:12px;padding:6px 0;border-top:1px solid var(--line)}
+.club-time .ct-day + .ct-row{border-top:0}
+.ct-row b{font-family:var(--font);font-stretch:125%;font-weight:500;font-size:1.9rem;letter-spacing:-.02em;color:var(--ink);min-width:4.2ch}
+.ct-row span{color:var(--muted)}
+.ct-you{margin:10px 0 0;font-size:.9rem;color:var(--garnet);font-weight:600}
+@media (max-width:900px){.club-wrap{grid-template-columns:1fr;gap:28px}.ct-row b{font-size:1.6rem}}
+.club-price{margin-top:22px;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.club-price b{font-family:var(--font);font-stretch:135%;font-weight:500;font-size:2.2rem;letter-spacing:-.03em;color:var(--garnet)}.club-price span{color:var(--muted)}.club-price + .actions{margin-top:16px}

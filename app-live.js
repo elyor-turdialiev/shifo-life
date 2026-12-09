@@ -539,6 +539,27 @@
     if (st !== c.dataset.nextState) c.outerHTML = nextCard(x.l, x.teacherSide, x.who);
     else c.querySelector('[data-count]').textContent = countTxt(x.l);
   }), 20000);
+  /* ---------- Speaking club: shared weekend sessions, shown in local time (and Tashkent time) ---------- */
+  const HERE = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) { return ''; } })();
+  const clubWhen = s => { const d = new Date(s.start);
+    return `<b>${fmt(d, { weekday: 'long', day: 'numeric', month: 'short' })}, ${timeFmt(d)}</b>${HERE === 'Asia/Tashkent' ? '' : `<span>${fmt(d, { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Tashkent' })} ${L('Toshkent vaqti', 'по Ташкенту', 'Tashkent time')}</span>`}`; };
+  const clubGo = (c, s) => {
+    const st = lessonState(s);
+    if (!c.link) return st === 'open' ? `<span class="tag grey">${L('Havola hali yoʻq', 'Ссылки пока нет', 'No link yet')}</span>` : '';
+    if (st === 'open') return `<a class="btn btn-p btn-sm" href="${esc(c.link)}" target="_blank" rel="noopener">${I('video')}${L('Qoʻshilish', 'Войти', 'Join')}</a>`;
+    return new Date(s.start).toDateString() === new Date().toDateString() ? `<button type="button" class="btn btn-s btn-sm" disabled>${I('clock')}<span>${L('Ochiladi', 'Откроется в', 'Opens')} ${timeFmt(new Date(Date.parse(s.start) - 15 * 60000))}</span></button>` : '';
+  };
+  const clubCard = (c, staffSide) => {
+    if (!c) return '';
+    const open = staffSide || c.access;
+    const list = (c.next || []).slice(0, 2).map(s => `<li><div class="what">${clubWhen(s)}</div>${open ? `<div class="row-act">${clubGo(c, s)}</div>` : ''}</li>`).join('');
+    const tag = staffSide ? '' : c.access ? `<span class="tag">${L('Siz uchun bepul', 'Для вас бесплатно', 'Free for you')}</span>` : `<span class="tag rose">${L('Aʼzolik', 'Членство', 'Membership')}</span>`;
+    return `<div class="card club-card" data-club><div class="card-h"><h3>${I('chat')}${L('Speaking club', 'Разговорный клуб', 'Speaking club')}</h3>${tag}</div>
+      <p class="muted club-sub">${L(`Har shanba va yakshanba, ${c.minutes} daqiqa, onlayn. Vaqt sizning mahalliy vaqtingizda.`, `Каждую субботу и воскресенье, ${c.minutes} минут, онлайн. Время указано по вашему часовому поясу.`, `Every Saturday and Sunday, ${c.minutes} minutes, online. Times are in your local time.`)}</p>
+      <ul class="list club-list">${list}</ul>
+      ${open ? '' : `<div class="club-join"><p>${L('Speaking club’ga qoʻshilish uchun aʼzolik kerak: oyiga 59.99 USD. Bogʻlaning, toʻlovni tushuntiramiz.', 'Для участия в клубе нужно членство: 59.99 USD в месяц. Свяжитесь с нами, расскажем об оплате.', 'Joining the club needs a membership: 59.99 USD a month. Get in touch and we’ll explain how to pay.')}</p><a class="btn btn-p btn-sm" href="/${esc(doc.lang || 'en')}/academy.html#club">${L('Aʼzo boʻlish', 'Вступить', 'Join the club')}${I('arrow')}</a></div>`}
+      ${staffSide ? '<div class="club-staff"></div>' : ''}</div>`;
+  };
   // "Add your class room link": go to the room form on the overview
   document.addEventListener('click', e => {
     if (e.target.closest('[data-room-jump]')) { sessionStorage.setItem('shifo-room-jump', '1'); if (location.hash === '#students') window.dispatchEvent(new HashChangeEvent('hashchange')); else location.hash = '#students'; }
@@ -806,6 +827,7 @@
           <div class="card kpi"><p class="k">${I('edit')}${L('Uy vazifasi', 'Домашка', 'Homework')}</p><b>${todo.length}</b><small>${L('topshirish kerak', 'нужно сдать', 'to hand in')}</small></div>
         </div>
         ${next[0] ? `<div style="margin-top:18px">${nextCard(next[0], false, '')}</div>` : ''}
+        ${D.club ? `<div style="margin-top:18px">${clubCard(D.club, false)}</div>` : ''}
         <div style="margin-top:18px">${packageCard(D.balance, L('Mening paketim', 'Мой пакет', 'My package'))}</div>
         <div class="grid g2 ov-pair" style="margin-top:18px">
           <div class="card"><div class="card-h"><h3>${L('Keyingi darslar', 'Ближайшие занятия', 'Next lessons')}</h3><a class="link" href="#schedule">${L('Hammasi', 'Все', 'See all')}${I('arrow')}</a></div>
@@ -1084,6 +1106,52 @@
           <div class="card"><div class="card-h"><h3>${L('Tekshirish kerak', 'Ждут проверки', 'To review')}</h3><a class="link" href="#review">${L('Hammasi', 'Все', 'See all')}${I('arrow')}</a></div>
             ${waiting.length ? waiting.slice(0, 4).map(h => `<div class="hwi slim"><span class="avatar sm">${esc(initials(who(h.student) || '?'))}</span><div><b>${esc(h.title)}</b><span class="meta">${esc(who(h.student))} · ${dayFmt(new Date(h.submission.at))}</span></div><button type="button" class="btn btn-p btn-sm" data-rv="${esc(h.student)}|${esc(h.id)}">${L('Tekshirish', 'Проверить', 'Review')}</button></div>`).join('') : `<p class="muted">${L('Hammasi tekshirildi.', 'Всё проверено.', 'All caught up.')}</p>`}</div>
         </div>`;
+        /* Speaking club: hosts and managers see the sessions, mark who came, managers change the settings */
+        const C = board.club;
+        if (C) {
+          v.querySelector('.ov-pair').insertAdjacentHTML('beforebegin', `<div style="margin-top:18px">${clubCard(C, true)}</div>`);
+          const todo = C.past.filter(x => !x.marked);
+          const box = v.querySelector('.club-staff');
+          box.innerHTML = `${C.past.length ? `<p class="club-h">${L('Kim keldi?', 'Кто пришёл?', 'Who came?')}</p><ul class="list">${C.past.slice().reverse().map(x => `<li><div class="what">${clubWhen(x)}</div><div class="row-act">${x.marked ? `<span class="tag">${x.present.length} ${L('kishi', 'чел.', 'came')}</span><button type="button" class="btn btn-s btn-sm" data-club-mark="${esc(x.start)}">${I('edit')}${L('Oʻzgartirish', 'Изменить', 'Change')}</button>` : `<button type="button" class="btn btn-p btn-sm" data-club-mark="${esc(x.start)}">${I('check')}${L('Belgilash', 'Отметить', 'Mark')}</button>`}</div></li>`).join('')}</ul>` : ''}
+            ${C.manage ? `<div class="club-set"><span class="muted">${C.link ? esc(C.link.replace(/^https:\/\//, '')) : L('Havola qoʻyilmagan', 'Ссылка не указана', 'No class link yet')} · ${C.hosts.length ? esc(C.hosts.map(h => { const t = staffList.find(x => x.id === h); return t ? (t.name || t.email) : '?'; }).join(', ')) : L('Boshlovchi tanlanmagan', 'Ведущие не выбраны', 'No hosts chosen')}</span><button type="button" class="btn btn-s btn-sm" data-club-set>${I('edit')}${L('Sozlash', 'Настроить', 'Settings')}</button></div>` : ''}`;
+          if (todo.length) v.querySelector('.club-card .card-h').insertAdjacentHTML('beforeend', `<span class="tag warn">${todo.length} ${L('belgilanmagan', 'не отмечено', 'to mark')}</span>`);
+          box.querySelectorAll('[data-club-mark]').forEach(b => b.addEventListener('click', () => {
+            const x = C.past.find(y => y.start === b.dataset.clubMark);
+            const p = openDrawer(`${dHead(L('Kim keldi?', 'Кто пришёл?', 'Who came?'), clubWhen(x))}
+              <form id="club-mark-form"><p class="muted" style="margin:0 0 12px">${L('Kelganlarni belgilang. Boshlovchi soatlari bir marta hisoblanadi; talabalar paketidan soat yechilmaydi.', 'Отметьте пришедших. Часы ведущего считаются один раз; из пакетов студентов часы не списываются.', 'Tick who came. The host’s hours count once; students’ package hours are not used.')}</p>
+              ${C.roster.length ? `<div class="club-roster">${C.roster.map(r => `<label class="check"><input type="checkbox" name="p" value="${esc(r.id)}"${x.present.includes(r.id) ? ' checked' : ''}><span>${esc(r.name)}</span></label>`).join('')}</div>` : `<p class="muted">${L('Hozircha kirish huquqi bor talaba yoʻq.', 'Пока нет студентов с доступом.', 'No students with access yet.')}</p>`}
+              <p class="form-msg"></p><button class="btn btn-p" type="submit">${I('check')}${L('Saqlash', 'Сохранить', 'Save')}</button></form>`);
+            p.querySelector('form').addEventListener('submit', async e => {
+              e.preventDefault(); const f = e.target, btn = f.querySelector('[type=submit]'); btn.disabled = true;
+              try { await api('club-mark', { body: { start: x.start, present: [...f.querySelectorAll('input[name=p]:checked')].map(i => i.value) } }); board = null; crmCache = {}; closeDrawer(); toast(L('Saqlandi.', 'Сохранено.', 'Saved.')); rerender('overview'); }
+              catch (err) { f.querySelector('.form-msg').innerHTML = errMsg(err); f.querySelector('.form-msg').className = 'form-msg err'; btn.disabled = false; }
+            });
+          }));
+          const setBtn = box.querySelector('[data-club-set]');
+          if (setBtn) setBtn.addEventListener('click', () => {
+            const DAYS = [[1, T('Dushanba', 'Понедельник', 'Monday')], [2, T('Seshanba', 'Вторник', 'Tuesday')], [3, T('Chorshanba', 'Среда', 'Wednesday')], [4, T('Payshanba', 'Четверг', 'Thursday')], [5, T('Juma', 'Пятница', 'Friday')], [6, T('Shanba', 'Суббота', 'Saturday')], [7, T('Yakshanba', 'Воскресенье', 'Sunday')]];
+            const row = s => `<div class="club-row"><select name="day" aria-label="Day">${DAYS.map(([n, t]) => `<option value="${n}"${s.day === n ? ' selected' : ''}>${t}</option>`).join('')}</select><input name="time" type="time" value="${esc(s.time)}" aria-label="Time" required><button type="button" class="icon-btn" data-row-x aria-label="Remove">${I('x')}</button></div>`;
+            const p = openDrawer(`${dHead(L('Speaking club sozlamalari', 'Настройки клуба', 'Speaking club settings'), '')}
+              <form id="club-set-form">
+                <p class="club-h">${L('Vaqtlar (Toshkent vaqti)', 'Время (по Ташкенту)', 'Times (Tashkent time)')}</p><div class="club-rows">${C.sessions.map(row).join('')}</div>
+                <button type="button" class="btn btn-s btn-sm" data-row-add>${I('plus')}${L('Vaqt qoʻshish', 'Добавить время', 'Add a time')}</button>
+                <label style="margin-top:16px">${L('Davomiyligi (daqiqa)', 'Длительность (мин)', 'Length (minutes)')}<input name="minutes" type="number" min="30" max="180" step="15" value="${C.minutes}"></label>
+                <label>${L('Mashgʻulot havolasi', 'Ссылка на встречу', 'Class link')}<input name="link" type="url" inputmode="url" maxlength="500" placeholder="https://..." value="${esc(C.link || '')}"></label>
+                <p class="club-h">${L('Boshlovchilar', 'Ведущие', 'Hosts')}</p><div class="club-roster">${staffList.map(t => `<label class="check"><input type="checkbox" name="h" value="${esc(t.id)}"${C.hosts.includes(t.id) ? ' checked' : ''}><span>${esc(t.name || t.email)}</span></label>`).join('')}</div>
+                <p class="form-msg"></p><button class="btn btn-p" type="submit">${I('check')}${L('Saqlash', 'Сохранить', 'Save')}</button></form>`);
+            const rows = p.querySelector('.club-rows');
+            p.querySelector('[data-row-add]').addEventListener('click', () => rows.insertAdjacentHTML('beforeend', row({ day: 6, time: '19:00' })));
+            rows.addEventListener('click', e => { const x = e.target.closest('[data-row-x]'); if (x && rows.children.length > 1) x.closest('.club-row').remove(); });
+            p.querySelector('form').addEventListener('submit', async e => {
+              e.preventDefault(); const f = e.target, btn = f.querySelector('[type=submit]'), m = f.querySelector('.form-msg'), link = f.link.value.trim();
+              if (link && !/^https:\/\/\S+$/i.test(link)) { m.innerHTML = L('Havola https:// bilan boshlanishi kerak.', 'Ссылка должна начинаться с https://.', 'The link must start with https://.'); m.className = 'form-msg err'; return; }
+              btn.disabled = true;
+              const sessions = [...rows.querySelectorAll('.club-row')].map(r => ({ day: +r.querySelector('[name=day]').value, time: r.querySelector('[name=time]').value }));
+              try { await api('club-save', { body: { club: { sessions, minutes: +f.minutes.value, link, hosts: [...f.querySelectorAll('input[name=h]:checked')].map(i => i.value) } } }); board = null; closeDrawer(); toast(L('Saqlandi.', 'Сохранено.', 'Saved.')); rerender('overview'); }
+              catch (err) { m.innerHTML = errMsg(err); m.className = 'form-msg err'; btn.disabled = false; }
+            });
+          });
+        }
         const myNext = board.lessons.find(l => !l.teacher || l.teacher.id === ME_ID);
         if (myNext) v.insertAdjacentHTML('afterbegin', `<div class="next-wrap" style="margin-bottom:18px">${nextCard(myNext, true, who(myNext.student))}</div>`);
         /* lessons that ended and still need marking: taught, late cancel / no-show, cancelled in time */
@@ -1253,7 +1321,7 @@
       const REACH = { telegram: 'Telegram', whatsapp: 'WhatsApp', call: T('Qoʻngʻiroq', 'Звонок', 'Phone call'), email: 'Email' };
       const detailRows = ld => Object.entries(DET).filter(([k]) => ld.details && ld.details[k]).map(([k, [lbl, vals]]) => `<div><dt>${lbl}</dt><dd>${esc(vals[ld.details[k]] || ld.details[k])}</dd></div>`).join('')
         + (ld.contact ? `<div><dt>${L('Aloqa', 'Связь', 'Reach by')}</dt><dd>${esc(REACH[ld.contact] || ld.contact)}</dd></div>` : '');
-      const SUB = { 'academy-general': 'General English', 'academy-medical': 'Medical English', 'academy-intense': 'Medical English Intense', 'academy-3m': '3-Month Program', 'media-guest': T('Podkast mehmoni', 'Гость подкаста', 'Podcast guest') };
+      const SUB = { 'academy-general': 'General English', 'academy-medical': 'Medical English', 'academy-intense': 'Medical English Intense', 'academy-3m': '3-Month Program', 'academy-club': 'Speaking Club', 'media-guest': T('Podkast mehmoni', 'Гость подкаста', 'Podcast guest') };
       const groupOf = v => Object.keys(GROUPS).find(g => String(v || '').startsWith(g)) || 'other';
       const interestTxt = v => v ? (GROUPS[v] || (GROUPS[groupOf(v)] ? `${GROUPS[groupOf(v)].replace('Shifo ', '')} · ${SUB[v] || v.split('-').slice(1).join(' ')}` : v)) : '—';
       const SRC = { website: L('Sayt', 'Сайт', 'Website'), instagram: 'Instagram', telegram: 'Telegram', phone: L('Qoʻngʻiroq', 'Звонок', 'Phone call'), referral: L('Tavsiya', 'Рекомендация', 'Referral'), other: L('Boshqa', 'Другое', 'Other') };

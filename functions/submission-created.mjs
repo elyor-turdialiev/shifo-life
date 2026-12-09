@@ -9,7 +9,7 @@ const str = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
 const one = (v, list) => list.includes(v) ? v : '';
 const EMAIL = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/;
 const FORMS = ['academy', 'abroad', 'contact'];
-const PLANS = ['general', 'medical', 'intense', '3m'];
+const PLANS = ['general', 'medical', 'intense', '3m', 'club'];
 const TOPIC = { media: 'media', guest: 'media-guest', other: 'other' };
 
 // What the person asked for, as the funnel's "interest", plus the choices they made on the form

@@ -802,3 +802,25 @@ button.link{background:none;border:0;padding:0;font:inherit;font-weight:600;curs
 .pay-due.late{background:#fbebeb;color:#8a1f1f;border-color:#f1caca}
 .pay-due > .ic{width:20px;height:20px;flex:none}.pay-due > span{flex:1}.pay-due b{margin-right:6px}
 .kpis .kpi b{font-size:1.7rem}
+
+/* Speaking club */
+.club-card .card-h h3{display:flex;align-items:center;gap:10px}
+.club-card .card-h h3 .ic{width:20px;height:20px;color:var(--garnet)}
+.club-card .card-h{flex-wrap:wrap;gap:8px}
+.club-sub{margin:-2px 0 6px;font-size:.92rem}
+.club-list li{justify-content:space-between;padding:12px 0;border-top:1px solid var(--line);border-radius:0}
+.club-list li:hover{background:none}
+.club-list .what b{display:block;color:var(--ink);font-weight:600}
+.club-list .what span{display:block;color:var(--muted);font-size:.86rem;margin-top:2px}
+.club-join{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-top:12px;padding:14px 16px;border-radius:14px;background:var(--rose-2)}
+.club-join p{margin:0;max-width:52ch;font-size:.95rem}
+.club-h{margin:16px 0 4px;font-weight:600;color:var(--ink);font-size:.95rem}
+.club-staff .list li{padding:10px 0;border-top:1px solid var(--line);border-radius:0;justify-content:space-between}
+.club-set{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:14px;padding-top:14px;border-top:1px solid var(--line);font-size:.88rem}
+.club-roster{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px;margin:6px 0 14px}
+.club-roster label.check{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;margin:0;font-weight:500;color:var(--ink);cursor:pointer}
+.club-roster label.check input{width:18px;height:18px;min-height:0;margin:0;padding:0;flex:none;accent-color:var(--garnet)}
+.club-roster label.check:has(input:checked){border-color:var(--garnet);background:var(--rose)}
+.club-rows{display:grid;gap:8px;margin-bottom:10px}
+.club-row{display:grid;grid-template-columns:minmax(0,1fr) 130px auto;gap:8px;align-items:center}
+.club-row select,.club-row input{margin:0}
