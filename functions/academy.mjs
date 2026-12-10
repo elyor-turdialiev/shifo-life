@@ -66,7 +66,7 @@ const DEFAULT_PACKAGES = [
 ];
 const UNL = -1;
 /* the student funnel: website applications and leads added by hand */
-const STAGES = ['applied', 'reached', 'confirmed', 'trial', 'paid', 'scheduled', 'lost'];
+const STAGES = ['applied', 'reached', 'confirmed', 'trial', 'paid', 'scheduled', 'lost', 'waitlist'];   // waitlist: waiting for a consultation slot
 const OLD_STAGE = { new: 'applied', attempt1: 'applied', attempt2: 'applied', attempt3: 'applied', enrolled: 'scheduled' };
 const leadOut = l => l && OLD_STAGE[l.stage] ? { ...l, stage: OLD_STAGE[l.stage], attempts: l.attempts || (+String(l.stage).replace(/\D/g, '') || 0) } : l;
 const CLOSED = ['scheduled', 'lost'];

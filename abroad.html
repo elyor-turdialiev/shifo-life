@@ -210,10 +210,13 @@
         <input type="hidden" name="name">
         <input type="hidden" name="page">
         <input type="hidden" name="from">
+        <input type="hidden" name="contact">
         <label class="hp" aria-hidden="true">Company <input name="company" tabindex="-1" autocomplete="off"></label>
         <label><span class="lt"><span data-l="uz">Ismingiz</span><span data-l="ru">Ваше имя</span><span data-l="en">Your name</span><span class="req" aria-hidden="true">*</span></span><input name="first" autocomplete="given-name" maxlength="60" required></label>
         <div class="row2">
-          <label><span class="lt"><span data-l="uz">Telefon raqami</span><span data-l="ru">Номер телефона</span><span data-l="en">Phone number</span><span class="req" aria-hidden="true">*</span></span><input name="phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="40" required placeholder="+998 90 123 45 67"></label>
+          <div class="ph-wrap"><label data-us-field><span class="lt"><span data-l="uz">AQSh telefon raqami</span><span data-l="ru">Номер телефона в США</span><span data-l="en">US phone number</span><span class="req" aria-hidden="true">*</span></span><input name="phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="40" required placeholder="+1 (555) 123-4567"></label>
+            <p class="alt-chip" data-alt hidden></p>
+            <button type="button" class="link no-us" data-no-us><span data-l="uz">AQSh raqamingiz yoʻqmi?</span><span data-l="ru">Нет номера в США?</span><span data-l="en">No US number?</span></button></div>
           <label><span class="lt">Email<span class="req" aria-hidden="true">*</span></span><input name="email" type="email" autocomplete="email" inputmode="email" maxlength="120" required placeholder="name@example.com"></label>
         </div>
         <label data-f="need"><span class="lt"><span data-l="uz">Sizni nima qiziqtiradi?</span><span data-l="ru">Что вас интересует?</span><span data-l="en">What are you interested in?</span><span class="req" aria-hidden="true">*</span></span><select name="need" required><option value="" data-uz="Tanlang" data-ru="Выберите" data-en="Choose">Choose</option><option value="study" data-uz="Oʻqish yoʻllari" data-ru="Пути учёбы" data-en="Study pathways">Study pathways</option><option value="docs" data-uz="Reja va hujjatlar" data-ru="План и документы" data-en="Planning and documents">Planning and documents</option><option value="diploma" data-uz="Diplomni baholatish" data-ru="Оценка диплома" data-en="Diploma evaluation">Diploma evaluation</option><option value="settle" data-uz="Moslashish" data-ru="Адаптация" data-en="Settling in">Settling in</option><option value="family" data-uz="Oila uchun" data-ru="Для семьи" data-en="For my family">For my family</option><option value="other" data-uz="Boshqa" data-ru="Другое" data-en="Something else">Something else</option></select></label>

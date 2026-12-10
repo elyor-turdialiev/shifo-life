@@ -824,3 +824,18 @@ button.link{background:none;border:0;padding:0;font:inherit;font-weight:600;curs
 .club-rows{display:grid;gap:8px;margin-bottom:10px}
 .club-row{display:grid;grid-template-columns:minmax(0,1fr) 130px auto;gap:8px;align-items:center}
 .club-row select,.club-row input{margin:0}
+
+/* Funnel: waitlist and notes */
+.pf-links{display:inline-flex;gap:18px;flex-wrap:wrap}
+.lc-wait{display:flex;align-items:center;gap:6px;margin:4px 0 0;font-size:.82rem;color:var(--warn-ink,#8a5a00)}
+.lc-wait .ic{width:14px;height:14px}
+.wl-note{margin:-6px 0 12px;font-size:.88rem}
+.lead-notes{margin:0 0 16px;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:#fff}
+.lead-notes .lbl{margin:0 0 8px;font-weight:600}
+.lead-notes ul{list-style:none;margin:0;padding:0;display:grid;gap:10px;max-height:260px;overflow:auto}
+.lead-notes li{padding-top:10px;border-top:1px solid var(--line)}
+.lead-notes li:first-child{border-top:0;padding-top:0}
+.lead-notes li p{margin:0}
+.ln-meta{font-size:.78rem;color:var(--muted)}
+.lead-more{display:flex;gap:16px;flex-wrap:wrap;align-items:center}
+.lead-more .link .ic{width:14px;height:14px;margin-right:4px;vertical-align:-2px}

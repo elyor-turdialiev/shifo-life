@@ -1303,9 +1303,10 @@
         trial: { t: () => L('Sinov oʻtdi', 'Пробный пройден', 'Trial done'), tt: () => T('Sinov oʻtdi', 'Пробный пройден', 'Trial done'), hint: () => L('Toʻlovni oling', 'Получите оплату', 'Get the payment'), ic: 'check' },
         paid: { t: () => L('Toʻlov olindi', 'Оплата получена', 'Payment received'), tt: () => T('Toʻlov olindi', 'Оплата получена', 'Payment received'), hint: () => L('Jadvalga qoʻying', 'Поставьте в расписание', 'Set the timetable'), ic: 'wallet' },
         scheduled: { t: () => L('Jadvalda', 'В расписании', 'Scheduled'), tt: () => T('Jadvalda', 'В расписании', 'Scheduled'), hint: () => L('Talaba boʻldi', 'Стал студентом', 'Now a student'), ic: 'star' },
-        lost: { t: () => L('Qiziqmadi', 'Не заинтересован', 'Not interested'), tt: () => T('Qiziqmadi', 'Не заинтересован', 'Not interested'), hint: () => '', ic: 'x' }
+        lost: { t: () => L('Qiziqmadi', 'Не заинтересован', 'Not interested'), tt: () => T('Qiziqmadi', 'Не заинтересован', 'Not interested'), hint: () => '', ic: 'x' },
+        waitlist: { t: () => L('Konsultatsiya navbati', 'Очередь на консультацию', 'Consultation waitlist'), tt: () => T('Konsultatsiya navbati', 'Очередь на консультацию', 'Consultation waitlist'), hint: () => L('Boʻsh vaqt chiqqanda bogʻlaning', 'Свяжитесь, когда появится время', 'Reach out when a slot opens'), ic: 'clock' }
       };
-      const nextOf = k => FLOW[FLOW.indexOf(k) + 1] || null;
+      const nextOf = k => k === 'waitlist' ? null : FLOW[FLOW.indexOf(k) + 1] || null;
       const leadErr = (p, err) => { const m = p.querySelector('.form-msg'); m.innerHTML = errMsg(err); m.className = 'form-msg err'; };
       const GROUPS = { academy: 'Shifo Academy', abroad: 'Shifo Abroad', clinic: 'Shifo Clinic', media: 'Shifo Media', other: T('Umumiy savol', 'Общий вопрос', 'General question') };
       // The choices people make on the website forms (submission-created.mjs keeps only these values)
@@ -1356,14 +1357,15 @@
         const today = todayKey(), fq = leadFind.toLowerCase();
         const pool = list.filter(x => (leadGroup === 'all' || groupOf(x.interest) === leadGroup) && (!fq || `${x.name} ${x.phone} ${x.email || ''} ${x.telegram || ''} ${x.message}`.toLowerCase().includes(fq)));
         const at = k => pool.filter(x => x.stage === k);
-        const cards = at(leadStage).sort((a, b) => (a.follow || '9') .localeCompare(b.follow || '9') || b.at.localeCompare(a.at));
+        const since = x => { const h = (x.history || []).slice().reverse().find(e => e.to === 'waitlist'); return h ? h.at : x.updated || x.at; };
+        const cards = leadStage === 'waitlist' ? at('waitlist').sort((a, b) => since(a).localeCompare(since(b))) : at(leadStage).sort((a, b) => (a.follow || '9') .localeCompare(b.follow || '9') || b.at.localeCompare(a.at));
         const done = list.filter(x => x.stage === 'scheduled' || x.stage === 'lost'), rate = done.length ? Math.round(done.filter(x => x.stage === 'scheduled').length / done.length * 100) : null;
         const due = pool.filter(x => !['scheduled', 'lost'].includes(x.stage) && x.follow && x.follow <= today).length;
         const lastNote = x => { const h = (x.history || []).slice().reverse().find(e => e.note); return h ? noteTxt(h.note) : x.message ? esc(x.message) : ''; };
         const card = x => { const nx = nextOf(x.stage);
           return `<article class="lead-c" data-lead="${esc(x.id)}" tabindex="0">
             <div class="lc-top"><b>${esc(x.name || '—')}</b>${dupOf(x, list) ? `<span class="tag grey" title="${T('Shu email yoki telefon bilan boshqa ariza bor', 'Есть другая заявка с этим email или телефоном', 'Another lead has this email or phone')}">${L('Takror?', 'Дубль?', 'Duplicate?')}</span>` : ''}${x.attempts ? `<span class="tag warn">${x.attempts} ${L('urinish', 'попыт.', x.attempts === 1 ? 'attempt' : 'attempts')}</span>` : ''}</div>
-            <p class="lc-sub">${esc(interestTxt(x.interest))} · ${dayFmt(new Date(x.at))}</p>
+            <p class="lc-sub">${esc(interestTxt(x.interest))} · ${dayFmt(new Date(x.at))}</p>${x.stage === 'waitlist' ? `<p class="lc-wait">${I('clock')}<span>${L('Navbatda', 'В очереди с', 'Waiting since')} ${dayFmt(new Date(since(x)))}</span></p>` : ''}
             <p class="lc-phone">${esc(x.phone || x.email || '—')}${x.contact ? ` <span class="muted">· ${esc(REACH[x.contact] || x.contact)}</span>` : ''}</p>
             ${lastNote(x) ? `<p class="lc-note"><span>${lastNote(x)}</span></p>` : ''}
             ${x.follow ? `<p class="lc-follow${x.follow < today ? ' late' : x.follow === today ? ' today' : ''}">${I('clock')}<span>${L('Qayta aloqa', 'Связаться', 'Follow up')}: ${dayFmt(new Date(x.follow + 'T12:00:00'))}</span></p>` : ''}
@@ -1376,8 +1378,8 @@
           </div>
           <ol class="pipe">${FLOW.map((k, i) => `<li><button type="button" data-stage="${k}" aria-pressed="${k === leadStage}"><span class="pn">${i + 1}</span><b>${at(k).length}</b><span class="pl">${STG[k].t()}</span><small>${STG[k].hint()}</small></button></li>`).join('')}</ol>
           <div class="pipe-foot"><span>${due ? `<span class="tag bad">${I('clock')}${L(`Bugun ${due} ta qayta aloqa`, `Связаться сегодня: ${due}`, `${due} to follow up today`)}</span>` : ''}${rate != null ? `<span class="muted">${L('Konversiya', 'Конверсия', 'Conversion')}: <b>${rate}%</b></span>` : ''}</span>
-            <button type="button" class="link${leadStage === 'lost' ? ' on' : ''}" data-stage="lost">${STG.lost.t()} (${at('lost').length})</button></div>
-          <h3 class="lead-h">${STG[leadStage].t()}${leadStage !== 'lost' && leadStage !== 'scheduled' ? ` <span class="muted">· ${STG[leadStage].hint()}</span>` : ''}</h3>
+            <span class="pf-links"><button type="button" class="link${leadStage === 'waitlist' ? ' on' : ''}" data-stage="waitlist">${STG.waitlist.t()} (${at('waitlist').length})</button><button type="button" class="link${leadStage === 'lost' ? ' on' : ''}" data-stage="lost">${STG.lost.t()} (${at('lost').length})</button></span></div>
+          <h3 class="lead-h">${STG[leadStage].t()}${leadStage !== 'lost' && leadStage !== 'scheduled' ? ` <span class="muted">· ${STG[leadStage].hint()}</span>` : ''}</h3>${leadStage === 'waitlist' ? `<p class="muted wl-note">${L('Navbat tartibida: birinchi yozilgan — birinchi.', 'По порядку очереди: кто раньше записан — тот первый.', 'In queue order: first added, first served.')}</p>` : ''}
           ${cards.length ? `<div class="lead-grid">${cards.map(card).join('')}</div>` : `<div class="card muted">${list.length ? L('Bu bosqichda hech kim yoʻq.', 'На этом этапе никого нет.', 'Nobody at this step.') : L('Hali ariza yoʻq. Saytdagi Academy, Abroad va Bogʻlanish formalaridan kelgan arizalar shu yerda paydo boʻladi.', 'Заявок пока нет. Заявки с форм Academy, Abroad и «Контакты» на сайте появятся здесь.', 'No applications yet. Applications from the website’s Academy, Abroad and Contact forms appear here.')}</div>`}`;
         v.querySelector('#lead-group').addEventListener('change', e => { leadGroup = e.target.value; RENDER.leads(v); });
         let ft; v.querySelector('#lead-find').addEventListener('input', e => { clearTimeout(ft); ft = setTimeout(() => { leadFind = e.target.value; RENDER.leads(v).then(() => { const f = v.querySelector('#lead-find'); f.focus(); f.setSelectionRange(f.value.length, f.value.length); }); }, 250); });
@@ -1395,18 +1397,19 @@
       };
       const leadDrawer = (ld, v) => {
         const hist = (ld.history || []).slice().reverse().map(e => `<li><div class="lh-dot"></div><div><p class="lh-meta">${dayFmt(new Date(e.at))} · ${timeFmt(new Date(e.at))} · ${esc(e.by || '')}</p>${e.to ? `<p class="lh-stage">${e.from && STG[e.from] ? `${STG[e.from].t()} ${I('arrow')} ` : ''}<b>${STG[e.to] ? STG[e.to].t() : esc(e.to)}</b></p>` : ''}${e.note ? `<p class="lh-note">${noteTxt(e.note)}</p>` : ''}</div></li>`).join('');
-        const idx = FLOW.indexOf(ld.stage);
+        const idx = FLOW.indexOf(ld.stage), notes = (ld.history || []).filter(e => e.note).slice().reverse();
         const p = openDrawer(`${dHead(esc(ld.name || '—'), `${esc(interestTxt(ld.interest))} · ${SRC[ld.source] || esc(ld.source || '')}`)}
           <ol class="mini-pipe">${FLOW.map((k, i) => `<li class="${i < idx ? 'done' : i === idx ? 'now' : ''}"><button type="button" data-set="${k}" title="${STG[k].tt()}"><i></i><span>${STG[k].t()}</span></button></li>`).join('')}</ol>
-          ${ld.stage === 'lost' ? `<p class="tag grey" style="margin:-4px 0 12px">${STG.lost.t()}</p>` : ''}
+          ${ld.stage === 'lost' ? `<p class="tag grey" style="margin:-4px 0 12px">${STG.lost.t()}</p>` : ld.stage === 'waitlist' ? `<p class="tag warn" style="margin:-4px 0 12px">${I('clock')}${STG.waitlist.t()}</p>` : ''}
           <div class="lead-card">
             <p><b>${esc(ld.phone || '—')}</b>${ld.email ? `<br><span class="muted">${esc(ld.email)}</span>` : ''}${ld.telegram ? `<br><span class="muted">@${esc(ld.telegram)}</span>` : ''}${ld.attempts ? ` <span class="tag warn">${ld.attempts} ${L('urinish', 'попыт.', ld.attempts === 1 ? 'attempt' : 'attempts')}</span>` : ''}</p>
             <div class="btn-row">${contactLinks(ld)}</div>
             ${detailRows(ld) ? `<dl class="lead-det">${detailRows(ld)}</dl>` : ''}
             ${ld.message ? `<div class="lead-msg"><p class="lbl">${L('Xabari', 'Сообщение', 'Their message')}</p><p>${esc(ld.message)}</p></div>` : ''}
           </div>
+          <div class="lead-notes"><p class="lbl">${L('Izohlar', 'Заметки', 'Notes')} <span class="muted">(${notes.length})</span></p>${notes.length ? `<ul>${notes.map(e => `<li><p class="ln-meta">${dayFmt(new Date(e.at))} · ${timeFmt(new Date(e.at))} · ${esc(e.by || '')}</p><p>${noteTxt(e.note)}</p></li>`).join('')}</ul>` : `<p class="muted">${L('Hali izoh yoʻq. Har bogʻlanishdan keyin qisqa izoh qoldiring.', 'Заметок пока нет. После каждого контакта оставляйте короткую заметку.', 'No notes yet. Leave a short note after each contact.')}</p>`}</div>
           <form id="lead-form">
-            <label>${L('Izoh', 'Заметка', 'Note')}<textarea name="note" rows="2" maxlength="1000" placeholder="${T('Masalan: juma 18:00 ga sinov darsi', 'Например: пробный урок в пятницу 18:00', 'For example: trial lesson Friday 18:00')}"></textarea></label>
+            <label>${L('Yangi izoh', 'Новая заметка', 'Add a note')}<textarea name="note" rows="2" maxlength="1000" placeholder="${T('Masalan: juma 18:00 ga sinov darsi', 'Например: пробный урок в пятницу 18:00', 'For example: trial lesson Friday 18:00')}"></textarea></label>
             <label>${L('Qayta aloqa sanasi', 'Дата следующего контакта', 'Follow up on')}<input type="date" name="follow" value="${esc(ld.follow || '')}"></label>
             <p class="form-msg"></p>
             <div class="btn-row lead-btns">
@@ -1414,7 +1417,7 @@
               <button class="btn btn-s" type="submit" data-go="">${I('check')}${L('Izohni saqlash', 'Сохранить заметку', 'Save note')}</button>
               ${['applied', 'reached'].includes(ld.stage) ? `<button class="btn btn-s" type="submit" data-go="noanswer">${L('Javob yoʻq', 'Нет ответа', 'No answer')}</button>` : ''}
             </div>
-            <div class="lead-more">${ld.stage === 'lost' ? `<button class="link" type="submit" data-go="applied">${L('Qayta ochish', 'Открыть снова', 'Reopen')}</button>` : `<button class="link" type="submit" data-go="lost">${STG.lost.t()}</button>`}${isAdmin ? `<button type="button" class="link danger" data-lead-del>${L('Spam: oʻchirish', 'Спам: удалить', 'Spam: delete')}</button>` : ''}</div>
+            <div class="lead-more">${ld.stage === 'waitlist' ? `<button class="link" type="submit" data-go="reached">${L('Navbatdan chiqarish', 'Вернуть в воронку', 'Back to the funnel')}</button>` : ld.stage !== 'lost' && ld.stage !== 'scheduled' ? `<button class="link" type="submit" data-go="waitlist">${I('clock')}${L('Konsultatsiya navbatiga', 'В очередь на консультацию', 'Add to consultation waitlist')}</button>` : ''}${ld.stage === 'lost' ? `<button class="link" type="submit" data-go="applied">${L('Qayta ochish', 'Открыть снова', 'Reopen')}</button>` : `<button class="link" type="submit" data-go="lost">${STG.lost.t()}</button>`}${isAdmin ? `<button type="button" class="link danger" data-lead-del>${L('Spam: oʻchirish', 'Спам: удалить', 'Spam: delete')}</button>` : ''}</div>
           </form>
           <details class="lead-histw"${(ld.history || []).length <= 3 ? ' open' : ''}><summary>${L('Tarix', 'История', 'History')} (${(ld.history || []).length})</summary><ul class="lead-hist">${hist}</ul></details>`);
         const f = p.querySelector('form');

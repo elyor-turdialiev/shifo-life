@@ -234,10 +234,13 @@
         <input type="hidden" name="name">
         <input type="hidden" name="page">
         <input type="hidden" name="from">
+        <input type="hidden" name="contact">
         <label class="hp" aria-hidden="true">Company <input name="company" tabindex="-1" autocomplete="off"></label>
         <label><span class="lt"><span data-l="en">Your name</span><span class="req" aria-hidden="true">*</span></span><input name="first" autocomplete="given-name" maxlength="60" required></label>
         <div class="row2">
-          <label><span class="lt"><span data-l="en">Phone number</span><span class="req" aria-hidden="true">*</span></span><input name="phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="40" required placeholder="+998 90 123 45 67"></label>
+          <div class="ph-wrap"><label data-us-field><span class="lt"><span data-l="en">US phone number</span><span class="req" aria-hidden="true">*</span></span><input name="phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="40" required placeholder="+1 (555) 123-4567"></label>
+            <p class="alt-chip" data-alt hidden></p>
+            <button type="button" class="link no-us" data-no-us><span data-l="en">No US number?</span></button></div>
           <label><span class="lt">Email<span class="req" aria-hidden="true">*</span></span><input name="email" type="email" autocomplete="email" inputmode="email" maxlength="120" required placeholder="name@example.com"></label>
         </div>
         <label data-f="plan"><span class="lt"><span data-l="en">What are you interested in?</span><span class="req" aria-hidden="true">*</span></span><select name="plan" required><option value="" data-uz="Tanlang" data-ru="Выберите" data-en="Choose">Choose</option><option value="unsure" data-uz="Bilmayman — tanlashga yordam bering" data-ru="Не знаю — помогите выбрать" data-en="Not sure — help me choose">Not sure — help me choose</option><option value="general" data-uz="General English" data-ru="General English" data-en="General English">General English</option><option value="medical" data-uz="Medical English" data-ru="Medical English" data-en="Medical English">Medical English</option><option value="intense" data-uz="Medical English Intense" data-ru="Medical English Intense" data-en="Medical English Intense">Medical English Intense</option><option value="club" data-uz="Faqat Speaking club" data-ru="Только разговорный клуб" data-en="Speaking club only">Speaking club only</option><option value="3m" data-uz="3-Month Program" data-ru="3-Month Program" data-en="3-Month Program">3-Month Program</option></select></label>

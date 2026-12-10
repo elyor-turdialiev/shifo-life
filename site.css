@@ -827,3 +827,23 @@ footer .contact-links a:hover{color:#fff}
   .rows > *,.topicgrid > *,.journey > *,.goals > *,.team > *{flex:0 0 82%;scroll-snap-align:center;max-width:none;opacity:1 !important;transform:none !important}
 }
 picture.p-ph img{width:100%;height:100%;object-fit:cover;display:block}
+
+/* US phone: "No US number?" */
+.ph-wrap{display:flex;flex-direction:column;gap:6px}
+.ph-wrap .no-us{align-self:flex-start;font-size:.88rem;padding:0;margin-top:-2px}
+.alt-chip{margin:0;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:#fff;font-size:.95rem;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.alt-chip.bad{border-color:var(--garnet)}
+.alt-chip .link{font-size:.88rem;padding:0}
+.nous-dlg{border:0;border-radius:22px;padding:0;max-width:440px;width:calc(100% - 32px);box-shadow:0 30px 80px rgba(40,10,20,.25)}
+.nous-dlg::backdrop{background:rgba(30,10,16,.45)}
+.nous-form{padding:26px 26px 22px;display:flex;flex-direction:column;gap:10px}
+.nous-form h3{margin:0;font-size:1.3rem}
+.nous-form .muted{margin:0 0 6px}
+.nous-l{font-weight:600;font-size:.92rem;margin:6px 0 0;display:flex;flex-direction:column;gap:6px}
+.nous-l input{font:inherit;font-weight:400;padding:12px 14px;border:1px solid var(--line);border-radius:12px}
+.nous-opts{display:flex;gap:8px;flex-wrap:wrap}
+.nous-opts label{white-space:nowrap;display:flex;align-items:center;gap:8px;padding:10px 14px;border:1px solid var(--line);border-radius:999px;cursor:pointer;font-weight:500}
+.nous-opts label:has(input:checked){border-color:var(--garnet);background:var(--rose,#FBEFF1)}
+.nous-opts input{accent-color:var(--garnet);margin:0}
+.nous-err{color:var(--garnet);font-size:.88rem;margin:0}
+.nous-btns{display:flex;gap:10px;justify-content:flex-end;margin-top:10px}

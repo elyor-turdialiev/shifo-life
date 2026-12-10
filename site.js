@@ -291,6 +291,8 @@ const CONFIG = {
     plan: { uz: 'sizni nima qiziqtirishi', ru: 'что вас интересует', en: 'what you’re interested in' },
     need: { uz: 'sizni nima qiziqtirishi', ru: 'что вас интересует', en: 'what you’re interested in' },
     reach: { uz: 'telefon yoki email', ru: 'телефон или email', en: 'a phone number or email' },
+    usphone: { uz: 'AQSh telefon raqami (+1 va 10 ta raqam) yoki “AQSh raqamingiz yoʻqmi?” tugmasi', ru: 'номер телефона в США (+1 и 10 цифр) или кнопку «Нет номера в США?»', en: 'a US phone number (+1 and 10 digits), or tap “No US number?”' },
+    altphone: { uz: 'bogʻlanish usuli va telefon raqami', ru: 'способ связи и номер телефона', en: 'how to reach you and your phone number' },
     consent: { uz: 'maxfiylik siyosatiga rozilik', ru: 'согласие с политикой конфиденциальности', en: 'your agreement to the privacy policy' }
   };
   // Where this visitor came from: ad tags (utm_…) on the first page of the visit, else the site that linked here
@@ -336,7 +338,8 @@ const CONFIG = {
       const phone = v('phone'), digits = phone.replace(/\D/g, ''), how = el.contact ? el.contact.value : '';
       if (!v('first')) out.push('first');
       if ((el.email.required || v('email') || how === 'email') && !EMAIL.test(v('email'))) out.push('email');
-      if ((el.phone.required || phone || how === 'call' || how === 'whatsapp') && (digits.length < 8 || digits.length > 15)) out.push('phone');
+      if (form.dataset.alt === '1') { if (digits.length < 8 || digits.length > 15 || !how) out.push('altphone'); }
+      else if (el.phone.required && !(digits.length === 10 || (digits.length === 11 && digits[0] === '1'))) out.push('usphone');
       if (!el.phone.required && !el.email.required && !phone && !v('email')) out.push('reach');
       if (el.need && el.need.required && !el.need.value) out.push('need');
       if (el.plan && el.plan.required && !el.plan.value) out.push('plan');
@@ -348,10 +351,10 @@ const CONFIG = {
       form.querySelectorAll('.bad').forEach(x => { x.classList.remove('bad'); x.removeAttribute('aria-invalid'); });
       const bad = problems();
       if (bad.length) {
-        bad.forEach(k => { const f = k === 'contact' ? form.querySelector('[data-f="contact"]') : k === 'consent' ? el.consent.closest('.consent') : k === 'reach' ? el.phone : el[k]; f.classList.add('bad'); if (k !== 'contact' && k !== 'consent') f.setAttribute('aria-invalid', 'true'); });
+        bad.forEach(k => { const f = k === 'contact' ? form.querySelector('[data-f="contact"]') : k === 'consent' ? el.consent.closest('.consent') : k === 'reach' || k === 'usphone' ? el.phone : k === 'altphone' ? form.querySelector('[data-alt]') : el[k]; f.classList.add('bad'); if (k !== 'contact' && k !== 'consent') f.setAttribute('aria-invalid', 'true'); });
         if (bad.includes('plan') && form.classList.contains('in-sheet')) form.classList.remove('in-sheet');
         say((M.need[doc.lang] || M.need.en) + bad.map(k => FIELD[k][doc.lang] || FIELD[k].en).join(', ') + '.', 'err');
-        const first = bad[0] === 'contact' ? form.querySelector('[data-f="contact"] input') : bad[0] === 'consent' ? el.consent : bad[0] === 'reach' ? el.phone : el[bad[0]];
+        const first = bad[0] === 'contact' ? form.querySelector('[data-f="contact"] input') : bad[0] === 'consent' ? el.consent : bad[0] === 'reach' || bad[0] === 'usphone' ? el.phone : bad[0] === 'altphone' ? form.querySelector('[data-no-us]') : el[bad[0]];
         first.focus();
         return;
       }
@@ -361,6 +364,7 @@ const CONFIG = {
         form.querySelector('input[name="name"]').value = (el.first.value.trim() + ' ' + (el.last ? el.last.value.trim() : '')).trim();   // full name, for the email Netlify sends the team
         if (el.page) el.page.value = location.pathname;
         if (el.from) el.from.value = leadSource();
+        if (form.dataset.alt !== '1' && el.phone && el.phone.required) { const d = el.phone.value.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, ''); el.phone.value = `+1 (${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}`; }
         const who = el.first.value.trim(), how = el.contact ? el.contact.value : '';
         const fd = new FormData(form);
         const res = await fetch('/', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(fd).toString() });
@@ -520,3 +524,65 @@ document.querySelectorAll('[data-club-day]').forEach(el => {
     }
   } catch (e) {}
 });
+
+
+// "No US number?": a small window asks how to reach them and for their number with its country code
+(() => {
+  const forms = document.querySelectorAll('form.lead-form [data-no-us]');
+  if (!forms.length) return;
+  const lang = document.documentElement.lang || 'en', t = o => o[lang] || o.en;
+  const TX = {
+    h: { uz: 'AQSh raqamingiz yoʻqmi? Muammo emas', ru: 'Нет номера в США? Не страшно', en: 'No US number? No problem' },
+    p: { uz: 'Siz bilan qanday bogʻlanaylik? Raqamni davlat kodi bilan yozing.', ru: 'Как с вами связаться? Укажите номер с кодом страны.', en: 'How should we reach you? Enter your number with its country code.' },
+    how: { uz: 'Bogʻlanish usuli', ru: 'Способ связи', en: 'Contact me by' },
+    call: { uz: 'Qoʻngʻiroq', ru: 'Звонок', en: 'Phone call' },
+    ph: { uz: 'Telefon raqami', ru: 'Номер телефона', en: 'Phone number' },
+    save: { uz: 'Saqlash', ru: 'Сохранить', en: 'Save' }, cancel: { uz: 'Bekor qilish', ru: 'Отмена', en: 'Cancel' },
+    err: { uz: 'Usulni tanlang va raqamni davlat kodi bilan yozing (masalan +998).', ru: 'Выберите способ и укажите номер с кодом страны (например +998).', en: 'Choose a way and enter the number with its country code (e.g. +998).' },
+    chip: { uz: 'orqali', ru: '·', en: '·' }, change: { uz: 'Oʻzgartirish', ru: 'Изменить', en: 'Change' }, back: { uz: 'AQSh raqamini yozaman', ru: 'Укажу номер в США', en: 'Use a US number' }
+  };
+  const M = { whatsapp: 'WhatsApp', telegram: 'Telegram', call: t(TX.call) };
+  const dlg = document.createElement('dialog');
+  dlg.className = 'nous-dlg';
+  dlg.innerHTML = `<form method="dialog" class="nous-form" novalidate>
+    <h3>${t(TX.h)}</h3><p class="muted">${t(TX.p)}</p>
+    <p class="nous-l">${t(TX.how)}</p>
+    <div class="nous-opts">${Object.entries(M).map(([k, v], i) => `<label><input type="radio" name="how" value="${k}"${i ? '' : ' checked'}><span>${v}</span></label>`).join('')}</div>
+    <label class="nous-l">${t(TX.ph)}<input name="ph" type="tel" inputmode="tel" autocomplete="tel" maxlength="40" placeholder="+998 90 123 45 67"></label>
+    <p class="nous-err" hidden>${t(TX.err)}</p>
+    <div class="nous-btns"><button type="button" class="btn btn-s" data-x>${t(TX.cancel)}</button><button type="submit" class="btn btn-p">${t(TX.save)}</button></div>
+  </form>`;
+  document.body.appendChild(dlg);
+  let cur = null;
+  const df = dlg.querySelector('form'), err = dlg.querySelector('.nous-err');
+  const open = f => {
+    cur = f; err.hidden = true;
+    df.ph.value = f.dataset.alt === '1' ? f.phone.value : '';
+    const how = f.dataset.alt === '1' ? f.contact.value : 'whatsapp';
+    df.querySelectorAll('input[name=how]').forEach(r => { r.checked = r.value === how; });
+    dlg.showModal(); setTimeout(() => df.ph.focus(), 30);
+  };
+  const setAlt = (f, how, num) => {
+    const us = f.querySelector('[data-us-field]'), chip = f.querySelector('[data-alt]'), btn = f.querySelector('[data-no-us]');
+    if (how) {
+      f.dataset.alt = '1'; f.contact.value = how; f.phone.value = num; f.phone.required = false; us.hidden = true;
+      chip.innerHTML = `<span>${M[how]} ${t(TX.chip)} <b></b></span> <button type="button" class="link" data-alt-edit>${t(TX.change)}</button>`;
+      chip.querySelector('b').textContent = num; chip.hidden = false; chip.classList.remove('bad');
+      const m = f.querySelector('.form-msg'); if (m) { m.textContent = ''; m.className = 'form-msg'; }
+      btn.textContent = t(TX.back);
+      chip.querySelector('[data-alt-edit]').addEventListener('click', () => open(f));
+    } else {
+      delete f.dataset.alt; f.contact.value = ''; f.phone.value = ''; f.phone.required = true; us.hidden = false; chip.hidden = true;
+      btn.textContent = { uz: 'AQSh raqamingiz yoʻqmi?', ru: 'Нет номера в США?', en: 'No US number?' }[lang] || 'No US number?';
+    }
+  };
+  forms.forEach(b => b.addEventListener('click', () => { const f = b.closest('form'); if (f.dataset.alt === '1') { setAlt(f, '', ''); f.phone.focus(); } else open(f); }));
+  dlg.querySelector('[data-x]').addEventListener('click', () => dlg.close());
+  df.addEventListener('submit', e => {
+    const how = (df.querySelector('input[name=how]:checked') || {}).value, num = df.ph.value.trim(), d = num.replace(/\D/g, '');
+    if (!how || d.length < 8 || d.length > 15 || !/^\s*(\+|00)/.test(num)) { e.preventDefault(); err.hidden = false; df.ph.focus(); return; }
+    setAlt(cur, how, num.replace(/^\s*00/, '+'));
+  });
+  // a sent form starts again with the US number
+  document.querySelectorAll('form.lead-form .form-again').forEach(b => b.addEventListener('click', () => setAlt(b.closest('form'), '', '')));
+})();

@@ -88,10 +88,13 @@
         <input type="hidden" name="name">
         <input type="hidden" name="page">
         <input type="hidden" name="from">
+        <input type="hidden" name="contact">
         <label class="hp" aria-hidden="true">Company <input name="company" tabindex="-1" autocomplete="off"></label>
         <label><span class="lt"><span data-l="ru">Ваше имя</span><span class="req" aria-hidden="true">*</span></span><input name="first" autocomplete="given-name" maxlength="60" required></label>
         <div class="row2">
-          <label><span class="lt"><span data-l="ru">Номер телефона</span><span class="req" aria-hidden="true">*</span></span><input name="phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="40" required placeholder="+998 90 123 45 67"></label>
+          <div class="ph-wrap"><label data-us-field><span class="lt"><span data-l="ru">Номер телефона в США</span><span class="req" aria-hidden="true">*</span></span><input name="phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="40" required placeholder="+1 (555) 123-4567"></label>
+            <p class="alt-chip" data-alt hidden></p>
+            <button type="button" class="link no-us" data-no-us><span data-l="ru">Нет номера в США?</span></button></div>
           <label><span class="lt">Email<span class="req" aria-hidden="true">*</span></span><input name="email" type="email" autocomplete="email" inputmode="email" maxlength="120" required placeholder="name@example.com"></label>
         </div>
         <fieldset class="opts-f" data-f="topic"><legend><span data-l="ru">Тема</span></legend><div class="opts"><label><input type="radio" name="topic" value="media"><span><span data-l="ru">Медиа и партнёрство</span></span></label><label><input type="radio" name="topic" value="guest"><span><span data-l="ru">Гость подкаста</span></span></label><label><input type="radio" name="topic" value="other" checked><span><span data-l="ru">Общий вопрос</span></span></label></div></fieldset>
