@@ -48,6 +48,7 @@ export default async (req) => {
     email: EMAIL.test(str(d.email, 120)) ? str(d.email, 120).toLowerCase() : '', phone: str(d.phone, 60),
     telegram: str(d.telegram, 40).replace(/^@+/, '').replace(/[^A-Za-z0-9_]/g, '').slice(0, 32),
     contact: one(d.contact, ['telegram', 'whatsapp', 'call', 'email']),
+    format: form === 'academy' ? one(d.format, ['one', 'group']) : '',   // Academy: one-on-one or in a group
     interest, details, message: str(d.message, 2000),
     stage: 'applied', attempts: 0, updated: at, follow: '',
     history: [{ at, by: 'Website', to: 'applied', note: '' }]
