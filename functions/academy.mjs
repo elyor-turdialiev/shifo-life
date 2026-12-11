@@ -89,7 +89,7 @@ const counted = l => l.status === 'taught' || l.status === 'late';
 const amountOf = l => (l.kind || 'teach') === 'mentor' ? 1 : (l.minutes || 60) / 60;
 function balance(pkgs, payments, schedule) {
   const used = {}, cover = coverage(pkgs, payments), months = new Set(Object.keys(cover));
-  schedule.filter(l => counted(l) && !l.club).forEach(l => { const m = monthKey(l.start); months.add(m); const u = used[m] || (used[m] = { teach: 0, speak: 0, mentor: 0 }); u[l.kind || 'teach'] += amountOf(l); });
+  schedule.filter(l => counted(l) && !l.club && !l.trial).forEach(l => { const m = monthKey(l.start); months.add(m); const u = used[m] || (used[m] = { teach: 0, speak: 0, mentor: 0 }); u[l.kind || 'teach'] += amountOf(l); });
   const carry = { teach: 0, speak: 0, mentor: 0 }, out = [];
   [...months].sort().forEach(m => {
     const cv = cover[m], pay = cv && cv.pay, P = cv && cv.P;
@@ -118,6 +118,7 @@ const tzOff = (ms, tz) => {
     .formatToParts(new Date(ms)).map(x => [x.type, x.value]));
   return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute, +p.second) - Math.floor(ms / 1000) * 1000;
 };
+const wallToUtc = (date, time, tz) => { const [y, mo, d] = date.split('-').map(Number), [hh, mm] = time.split(':').map(Number), t0 = Date.UTC(y, mo - 1, d, hh, mm); return t0 - tzOff(t0 - tzOff(t0, tz), tz); };
 const WD = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 7 };
 /* the club's sessions that end after `from`, soonest first */
 function clubTimes(club, from, n) {
@@ -217,13 +218,23 @@ export async function identityInvite(email, roles) {
 export async function refillAll(store, lister = store, now = Date.now()) {
   const people = (await store.get('crm/people', { type: 'json' })) || {};
   const off = new Set(Object.values(people).filter(p => p && p.active === false).map(p => p.id));
+  // trial accounts that never became students: switched off 21 days after their trial (they drop out of every list)
+  let switchedOff = 0;
+  for (const p of Object.values(people)) {
+    if (!p || !p.trialOnly || p.active === false) continue;
+    const [sch, pays] = await Promise.all([store.get(`s/${p.id}/schedule`, { type: 'json' }), store.get(`s/${p.id}/payments`, { type: 'json' })]);
+    const last = (sch || []).filter(l => l.trial).reduce((m, l) => Math.max(m, Date.parse(l.start) || 0), 0);
+    if ((pays || []).length || !last || now - last < 21 * 864e5) continue;
+    p.active = false; p.note = ((p.note ? p.note + ' · ' : '') + 'Trial only: switched off after 3 weeks').slice(0, 500); off.add(p.id); switchedOff++;
+  }
+  if (switchedOff) await store.setJSON('crm/people', people);
   const sids = (await lister.list({ prefix: 's/' })).blobs.map(b => b.key).filter(k => k.endsWith('/timetable')).map(k => k.slice(2, -10)).filter(x => ID.test(x) && !off.has(x));
   let lessons = 0;
   for (const sid of sids) lessons += await refillStudent(store, sid, now).catch(() => 0);
   const groups = (await store.get('crm/groups', { type: 'json' })) || {};
   for (const g of Object.values(groups)) lessons += await refillGroup(store, g, now).catch(() => 0);
   if (Object.keys(groups).length) await store.setJSON('crm/groups', groups);
-  return { students: sids.length, groups: Object.keys(groups).length, lessons };
+  return { students: sids.length, groups: Object.keys(groups).length, lessons, switchedOff };
 }
 const clubClean = (C, old) => ({
   tz: 'Asia/Tashkent', minutes: Math.min(180, Math.max(30, Math.round(+C.minutes || old.minutes || 90))),
@@ -304,7 +315,7 @@ export default async (req) => {
     const [payments, schedule] = await Promise.all([read(sid, 'payments'), read(sid, 'schedule')]), now = Date.now();
     const cv = coverage(pkgs || await getPkgs(), payments)[monthKey(now)];
     if (cv && cv.P && (+cv.P.parts.speak === UNL || +cv.P.parts.speak > 0) && ['paid', 'partial'].includes(cv.pay.status)) return true;
-    return schedule.some(l => !l.club && Math.abs(Date.parse(l.start) - now) < 35 * 864e5);
+    return schedule.some(l => !l.club && !l.trial && Math.abs(Date.parse(l.start) - now) < 35 * 864e5);
   };
   const clubRoster = async () => {
     const people = Object.values((await store.get('crm/people', { type: 'json' })) || {}).filter(p => p && p.kind !== 'teacher' && p.active !== false && ID.test(p.id));
@@ -645,6 +656,50 @@ export default async (req) => {
     /* Enrol a paid lead in one step: the student record (name, phone, email, level), their teacher,
        the first month's package and payment, the lead closed as scheduled, and (if ticked) the login invite.
        Someone signing in later with this email keeps this student record (see the top of the handler). */
+    /* Book trial: after the call, one click makes the student's account (login invite), assigns the teacher and puts
+       the free trial lesson in their timetable, where they join it with the teacher's class link. The lead moves to Confirmed. */
+    if (action === 'trial-book') {
+      if (!me.manage) return fail(403, 'manager');
+      const E = b.trial || {}, now = new Date().toISOString(), by = me.name || me.email;
+      const email = str(E.email, 120).toLowerCase(), name = str(E.name, 100);
+      if (!name) return fail(400, 'name');
+      if (!/^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/.test(email)) return fail(400, 'email');
+      if (!E.teacher || !ID.test(E.teacher.id || '')) return fail(400, 'teacher');
+      const tz = GROUP_TZ.includes(E.tz) ? E.tz : 'Asia/Tashkent';
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(E.date || '') || !/^([01]\d|2[0-3]):[0-5]\d$/.test(E.time || '')) return fail(400, 'start');
+      const startMs = wallToUtc(E.date, E.time, tz);
+      if (!(startMs > Date.now() - 36e5)) return fail(400, 'past');
+      const level = ['b1', 'b2', 'c1'].includes(E.level) ? E.level : '';
+      const people = (await store.get('crm/people', { type: 'json' })) || {};
+      if (Object.values(people).some(p => p && p.kind === 'teacher' && String(p.email || '').toLowerCase() === email)) return fail(409, 'teacher_email');
+      const old = Object.values(people).find(p => p && p.kind !== 'teacher' && String(p.email || '').trim().toLowerCase() === email) || null;
+      const id = old ? old.id : 'p-' + uid();
+      const person = { ...(old || {}), id, kind: 'student', name, phone: str(E.phone, 40) || (old && old.phone) || '', email, level: level || (old && old.level) || '',
+        since: (old && old.since) || now.slice(0, 10), note: old ? old.note || '' : '', active: true, at: now, by, ...(old && !old.trialOnly ? {} : { trialOnly: true }) };
+      people[id] = person; await store.setJSON('crm/people', people);
+      const teacher = { id: E.teacher.id, name: str(E.teacher.name, 100) };
+      const A = await getAssign(); A[id] = teacher; await store.setJSON('crm/assign', A);
+      const leadId = E.lead && /^[A-Za-z0-9-]{6,64}$/.test(E.lead) ? E.lead : '';
+      const list = (await read(id, 'schedule')).filter(l => !(l.trial && (!l.status || l.status === 'planned')));   // booking again moves the trial
+      const lesson = { id: uid(), start: new Date(startMs).toISOString(), minutes: [30, 45, 60].includes(+E.minutes) ? +E.minutes : 60, title: 'Trial lesson', link: '', note: '',
+        kind: 'teach', status: 'planned', teacher, trial: true, lead: leadId };
+      await write(id, 'schedule', list.concat(lesson).sort((x, y) => Date.parse(x.start) - Date.parse(y.start)));
+      let lead = null;
+      if (leadId) {
+        lead = leadOut(await store.get(`leads/${leadId}`, { type: 'json' }));
+        if (lead) {
+          const when = `${E.date} ${E.time} ${tz.split('/').pop().replace('_', ' ')}`;
+          lead.history = (lead.history || []).concat({ at: now, by, ...(lead.stage !== 'confirmed' ? { from: lead.stage, to: 'confirmed' } : {}), note: `Trial booked: ${when} with ${teacher.name}` }).slice(-100);
+          Object.assign(lead, { stage: 'confirmed', follow: lesson.start.slice(0, 10), updated: now, student: id, email: lead.email || email, trial: { start: lesson.start, teacher } });
+          await store.setJSON(`leads/${lead.id}`, lead);
+        }
+      }
+      const rooms = await getRooms();
+      let invite = { sent: false, exists: false, why: 'off' };
+      if (E.invite) invite = await identityInvite(email, ['student'].concat(person.level ? [person.level] : [])).catch(() => ({ sent: false, exists: false, why: 'invite_failed' }));
+      return json(200, { person, lesson, lead, invite, room: rooms[teacher.id] || '' });
+    }
+
     if (action === 'enrol') {
       if (!me.manage) return fail(403, 'manager');
       const E = b.enrol || {}, now = new Date().toISOString(), by = me.name || me.email;
@@ -658,6 +713,7 @@ export default async (req) => {
       const id = old ? old.id : 'p-' + uid();
       const person = { ...(old || {}), id, kind: 'student', name, phone: str(E.phone, 40) || (old && old.phone) || '', email, level: level || (old && old.level) || '',
         since: (old && old.since) || now.slice(0, 10), note: old ? old.note || '' : str(E.note, 500), active: true, at: now, by };
+      delete person.trialOnly;
       // the first payment, checked before anything is saved
       let payment = null;
       const pkgs = await getPkgs(), P = pkgs.find(x => x.id === E.pkg);
@@ -682,7 +738,7 @@ export default async (req) => {
         lead = leadOut(await store.get(`leads/${E.lead}`, { type: 'json' }));
         if (lead) {
           lead.history = (lead.history || []).concat({ at: now, by, from: lead.stage, to: 'scheduled', note: 'Enrolled as a student' }).slice(-100);
-          Object.assign(lead, { stage: 'scheduled', follow: '', updated: now, student: id, email: lead.email || email });
+          Object.assign(lead, { stage: 'scheduled', follow: '', updated: now, student: id, enrolled: true, email: lead.email || email });
           await store.setJSON(`leads/${lead.id}`, lead);
         }
       }
@@ -803,6 +859,16 @@ export default async (req) => {
       if (b.status === 'taught' && l.started && !l.finished) l.finished = l.marked.at;   // Finish class
       if (!l.teacher) l.teacher = ASSIGN[sid] || (me.limited ? { id: me.id, name: me.name || me.email } : null);
       await write(sid, 'schedule', list);
+      // the trial lesson marked: its lead moves on by itself (taught → Trial done; no-show → a note and a call today)
+      if (l.trial && l.lead && /^[A-Za-z0-9-]{6,64}$/.test(l.lead)) {
+        const lk = `leads/${l.lead}`, ld = leadOut(await store.get(lk, { type: 'json' }));
+        if (ld && ['applied', 'reached', 'confirmed', 'waitlist'].includes(ld.stage) && ['taught', 'late'].includes(b.status)) {
+          const at = new Date().toISOString(), by = me.name || me.email;
+          if (b.status === 'taught') { ld.history = (ld.history || []).concat({ at, by, from: ld.stage, to: 'trial', note: 'Trial lesson given' }).slice(-100); ld.stage = 'trial'; }
+          else ld.history = (ld.history || []).concat({ at, by, note: 'Missed the trial lesson' }).slice(-100);
+          ld.follow = at.slice(0, 10); ld.updated = at; await store.setJSON(lk, ld);
+        }
+      }
       return json(200, { schedule: await shown(list) });
     }
 
@@ -821,7 +887,8 @@ export default async (req) => {
         minutes: Math.min(240, Math.max(15, +l.minutes || 60)), title: str(l.title, 140), link, note: str(l.note, 500),
         kind: PARTS.includes(l.kind) ? l.kind : (old && old.kind) || 'teach', status: STATUSES.includes(l.status) ? l.status : (old && old.status) || 'planned',
         teacher, ...(old && old.marked ? { marked: old.marked } : {}),
-        ...(old && (old.tt || old.ttFrom) ? { ttFrom: old.ttFrom || old.start } : {}) };   // changed by hand: the timetable leaves it, and its slot, alone
+        ...(old && (old.tt || old.ttFrom) ? { ttFrom: old.ttFrom || old.start } : {}),
+        ...(old && old.trial ? { trial: true, lead: old.lead || '' } : {}) };   // changed by hand: the timetable leaves it, and its slot, alone
       const next = list.filter(x => x.id !== item.id).concat(item).sort((x, y) => Date.parse(x.start) - Date.parse(y.start));
       await write(sid, 'schedule', next);
       return json(200, { schedule: await shown(next) });

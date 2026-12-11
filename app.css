@@ -859,3 +859,5 @@ button.link{background:none;border:0;padding:0;font:inherit;font-weight:600;curs
 .enrol-inv span{line-height:1.4}
 .enrol-inv b{font-weight:600;word-break:break-all}
 .enrol-next{font-size:.88rem;margin:6px 0 12px}
+.lc-trial{display:flex;align-items:center;gap:6px;margin:6px 0 0;font-size:.85rem;font-weight:600;color:var(--garnet)}
+.lc-trial svg{width:15px;height:15px;flex:none}
