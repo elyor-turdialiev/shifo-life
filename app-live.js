@@ -1301,7 +1301,7 @@
         reached: { t: () => L('Bogʻlanildi', 'Связались', 'Reached'), tt: () => T('Bogʻlanildi', 'Связались', 'Reached'), hint: () => L('Sinovni kelishing', 'Договоритесь о пробном', 'Agree on a trial'), ic: 'phone' },
         confirmed: { t: () => L('Tasdiqladi', 'Подтвердил', 'Confirmed'), tt: () => T('Tasdiqladi', 'Подтвердил', 'Confirmed'), hint: () => L('Sinov darsini oʻtkazing', 'Проведите пробный урок', 'Run the trial'), ic: 'calendar' },
         trial: { t: () => L('Sinov oʻtdi', 'Пробный пройден', 'Trial done'), tt: () => T('Sinov oʻtdi', 'Пробный пройден', 'Trial done'), hint: () => L('Toʻlovni oling', 'Получите оплату', 'Get the payment'), ic: 'check' },
-        paid: { t: () => L('Toʻlov olindi', 'Оплата получена', 'Payment received'), tt: () => T('Toʻlov olindi', 'Оплата получена', 'Payment received'), hint: () => L('Jadvalga qoʻying', 'Поставьте в расписание', 'Set the timetable'), ic: 'wallet' },
+        paid: { t: () => L('Toʻlov olindi', 'Оплата получена', 'Payment received'), tt: () => T('Toʻlov olindi', 'Оплата получена', 'Payment received'), hint: () => L('Talaba qiling', 'Зачислите', 'Enrol them'), ic: 'wallet' },
         scheduled: { t: () => L('Jadvalda', 'В расписании', 'Scheduled'), tt: () => T('Jadvalda', 'В расписании', 'Scheduled'), hint: () => L('Talaba boʻldi', 'Стал студентом', 'Now a student'), ic: 'star' },
         lost: { t: () => L('Qiziqmadi', 'Не заинтересован', 'Not interested'), tt: () => T('Qiziqmadi', 'Не заинтересован', 'Not interested'), hint: () => '', ic: 'x' },
         waitlist: { t: () => L('Konsultatsiya navbati', 'Очередь на консультацию', 'Consultation waitlist'), tt: () => T('Konsultatsiya navbati', 'Очередь на консультацию', 'Consultation waitlist'), hint: () => L('Boʻsh vaqt chiqqanda bogʻlaning', 'Свяжитесь, когда появится время', 'Reach out when a slot opens'), ic: 'clock' }
@@ -1369,7 +1369,7 @@
             <p class="lc-phone">${esc(x.phone || x.email || '—')}${x.contact ? ` <span class="muted">· ${esc(REACH[x.contact] || x.contact)}</span>` : ''}</p>
             ${lastNote(x) ? `<p class="lc-note"><span>${lastNote(x)}</span></p>` : ''}
             ${x.follow ? `<p class="lc-follow${x.follow < today ? ' late' : x.follow === today ? ' today' : ''}">${I('clock')}<span>${L('Qayta aloqa', 'Связаться', 'Follow up')}: ${dayFmt(new Date(x.follow + 'T12:00:00'))}</span></p>` : ''}
-            <div class="lc-act">${nx ? `<button type="button" class="btn btn-p btn-sm" data-next="${esc(x.id)}">${STG[nx].t()} ${I('arrow')}</button>` : ''}${['applied', 'reached'].includes(x.stage) ? `<button type="button" class="btn btn-s btn-sm" data-noanswer="${esc(x.id)}">${L('Javob yoʻq', 'Нет ответа', 'No answer')}</button>` : ''}</div>
+            <div class="lc-act">${canEnrol(x) ? `<button type="button" class="btn btn-p btn-sm" data-enrol="${esc(x.id)}">${I('user-plus')}${L('Talaba qilish', 'Зачислить', 'Enrol')}</button>` : nx ? `<button type="button" class="btn btn-p btn-sm" data-next="${esc(x.id)}">${STG[nx].t()} ${I('arrow')}</button>` : ''}${['applied', 'reached'].includes(x.stage) ? `<button type="button" class="btn btn-s btn-sm" data-noanswer="${esc(x.id)}">${L('Javob yoʻq', 'Нет ответа', 'No answer')}</button>` : ''}</div>
           </article>`; };
         v.innerHTML = `<div class="lead-tools">
             <input id="lead-find" type="search" placeholder="${T('Ism, telefon yoki email', 'Имя, телефон или email', 'Name, phone or email')}" value="${esc(leadFind)}" aria-label="Search">
@@ -1388,6 +1388,7 @@
           e.stopPropagation(); const ld = list.find(x => x.id === b.dataset.next), nx = nextOf(ld.stage); b.disabled = true;
           try { await moveLead(ld, { stage: nx }, v); toast(L(`${esc(ld.name)}: ${STG[nx].tt()}`, `${esc(ld.name)}: ${STG[nx].tt()}`, `${esc(ld.name)} → ${STG[nx].tt()}`)); RENDER.leads(v); } catch (err) { toast(errMsg(err)); b.disabled = false; }
         }));
+        v.querySelectorAll('[data-enrol]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); enrolForm(list.find(x => x.id === b.dataset.enrol), v); }));
         v.querySelectorAll('[data-noanswer]').forEach(b => b.addEventListener('click', async e => {
           e.stopPropagation(); const ld = list.find(x => x.id === b.dataset.noanswer); b.disabled = true;
           try { const n = await moveLead(ld, { attempt: true }, v); toast(L(`${n.attempts}-urinish qayd etildi. Ertaga yana.`, `Попытка ${n.attempts} записана. Повторим завтра.`, `Attempt ${n.attempts} noted. Follow up tomorrow.`)); RENDER.leads(v); } catch (err) { toast(errMsg(err)); b.disabled = false; }
@@ -1413,7 +1414,7 @@
             <label>${L('Qayta aloqa sanasi', 'Дата следующего контакта', 'Follow up on')}<input type="date" name="follow" value="${esc(ld.follow || '')}"></label>
             <p class="form-msg"></p>
             <div class="btn-row lead-btns">
-              ${nextOf(ld.stage) ? `<button class="btn btn-p" type="submit" data-go="${nextOf(ld.stage)}">${STG[nextOf(ld.stage)].t()} ${I('arrow')}</button>` : ''}
+              ${canEnrol(ld) ? `<button class="btn btn-p" type="button" data-enrol-open>${I('user-plus')}${L('Talaba qilish', 'Зачислить', 'Enrol')}</button>` : nextOf(ld.stage) ? `<button class="btn btn-p" type="submit" data-go="${nextOf(ld.stage)}">${STG[nextOf(ld.stage)].t()} ${I('arrow')}</button>` : ''}
               <button class="btn btn-s" type="submit" data-go="">${I('check')}${L('Izohni saqlash', 'Сохранить заметку', 'Save note')}</button>
               ${['applied', 'reached'].includes(ld.stage) ? `<button class="btn btn-s" type="submit" data-go="noanswer">${L('Javob yoʻq', 'Нет ответа', 'No answer')}</button>` : ''}
             </div>
@@ -1433,6 +1434,7 @@
           try { await moveLead(ld, body, v); closeDrawer(); toast(L('Saqlandi.', 'Сохранено.', 'Saved.')); RENDER.leads(v); }
           catch (err) { leadErr(p, err); btns.forEach(b => b.disabled = false); }
         });
+        const eo = p.querySelector('[data-enrol-open]'); if (eo) eo.addEventListener('click', () => enrolForm(ld, v));
         const fb = p.querySelector('[data-fmt]');
         if (fb) fb.addEventListener('click', async () => { fb.disabled = true;
           try { await moveLead(ld, { fields: { format: fb.dataset.fmt } }, v); closeDrawer(); toast(fb.dataset.fmt === 'group' ? L('Guruh roʻyxatiga qoʻshildi.', 'Добавлен(а) в список на группу.', 'Added to the group list.') : L('Yakka darsga oʻtkazildi.', 'Переведён(а) на индивидуальные.', 'Switched to one-on-one.')); RENDER.leads(v); }
@@ -1441,6 +1443,52 @@
         if (del) del.addEventListener('click', async () => {
           if (!confirmTwice(del)) return;
           try { await api('lead-delete', { body: { id: ld.id } }); leadsCache = leadsCache.filter(x => x.id !== ld.id); leadCount(); closeDrawer(); RENDER.leads(v); } catch (err) { leadErr(p, err); }
+        });
+      };
+      /* Enrol: a paid Academy lead becomes a student in one step (student record, teacher, first month, login invite) */
+      const canEnrol = ld => ld.stage === 'paid' && String(ld.interest || '').startsWith('academy') && !ld.student;
+      const PKG_OF = { 'academy-general': 'general', 'academy-medical': 'medical', 'academy-intense': 'intense', 'academy-3m': 'program-3m', 'academy-club': 'club' };
+      const enrolForm = async (ld, v) => {
+        let C; try { await getRoster(); C = await getCrm(new Date().toISOString().slice(0, 7)); } catch (e) { toast(errMsg(e)); return; }
+        const pkgs = C.packages, pick = PKG_OF[ld.interest] || '', lv = ['b1', 'b2', 'c1'].includes(ld.level) ? ld.level : '';
+        const mNow = new Date(), months = [0, 1].map(i => { const d = new Date(mNow.getFullYear(), mNow.getMonth() + i, 1); return [`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`, d.toLocaleDateString(LOC[document.documentElement.lang] || 'en-GB', { month: 'long', year: 'numeric' })]; });
+        const price = id => { const P = pkgs.find(x => x.id === id); return P ? P.price : ''; };
+        const p = openDrawer(`${dHead(L('Talaba qilish', 'Зачислить', 'Enrol'), `${esc(ld.name || '')} · ${ld.format === 'group' ? T('guruhda', 'в группе', 'in a group') : T('yakka', 'индивидуально', 'one-on-one')}`)}
+          <form id="enrol-form">
+            <label>${L('Ism familiya', 'Имя и фамилия', 'Full name')}<input name="name" maxlength="100" required value="${esc(ld.name || '')}"></label>
+            <div class="row2"><label>Email<input name="email" type="email" maxlength="120" required value="${esc(ld.email || '')}" placeholder="name@example.com"></label>
+            <label>${L('Telefon', 'Телефон', 'Phone')}<input name="phone" maxlength="40" value="${esc(ld.phone || '')}"></label></div>
+            <div class="row2"><label>${L('Daraja', 'Уровень', 'Level')}<select name="level"><option value="">—</option>${['b1', 'b2', 'c1'].map(l => `<option value="${l}"${lv === l ? ' selected' : ''}>${l.toUpperCase()}</option>`).join('')}</select></label>
+            <label>${L('Oʻqituvchi', 'Преподаватель', 'Teacher')}<select name="teacher"><option value="">—</option>${staffList.map(t => `<option value="${esc(t.id)}">${esc(t.name || t.email)}</option>`).join('')}</select></label></div>
+            <p class="club-h">${L('Birinchi toʻlov', 'Первая оплата', 'First payment')}</p>
+            <div class="row2"><label>${L('Paket', 'Пакет', 'Package')}<select name="pkg"><option value="">${T('— Keyinroq', '— Позже', '— Later')}</option>${pkgs.map(x => `<option value="${esc(x.id)}"${pick === x.id ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
+            <label>${L('Oy', 'Месяц', 'Month')}<select name="month">${months.map(([k, t]) => `<option value="${k}">${esc(t)}</option>`).join('')}</select></label></div>
+            <div class="row2"><label>${L('Summa, $', 'Сумма, $', 'Amount, $')}<input name="amount" type="number" min="0" step="0.01" value="${esc(String(price(pick)))}"></label>
+            <label>${L('Holat', 'Статус', 'Status')}<select name="status">${[['paid', T('Toʻlangan', 'Оплачено', 'Paid')], ['partial', T('Qisman', 'Частично', 'Partly paid')]].map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></label></div>
+            <label class="check enrol-inv"><input type="checkbox" name="invite" checked><span>${L('Kirish taklifini hozir yuborish:', 'Отправить приглашение для входа сейчас:', 'Send the login invite now to')} <b data-inv-to>${esc(ld.email || '')}</b></span></label>
+            <p class="muted enrol-next">${ld.format === 'group' ? L('Keyin: CRM → Guruhlar boʻlimida guruhga qoʻshing.', 'Дальше: добавьте в группу в CRM → Группы.', 'Next: add them to a group in CRM → Groups.') : L('Keyin: oʻqituvchi talaba sahifasida haftalik vaqtlarni bir marta belgilaydi, darslar oʻzi davom etadi.', 'Дальше: преподаватель один раз задаёт недельное время на странице студента, занятия добавляются сами.', 'Next: the teacher sets the weekly times once on the student’s page; lessons then keep coming by themselves.')}</p>
+            <p class="form-msg"></p>
+            <button class="btn btn-p" type="submit">${I('user-plus')}${L('Talaba qilish', 'Зачислить', 'Enrol')}</button>
+          </form>`);
+        const f = p.querySelector('form');
+        f.pkg.addEventListener('change', () => { f.amount.value = price(f.pkg.value); });
+        f.email.addEventListener('input', () => { f.querySelector('[data-inv-to]').textContent = f.email.value.trim(); });
+        f.addEventListener('submit', async e => {
+          e.preventDefault(); const btn = f.querySelector('[type=submit]'); btn.disabled = true;
+          const t = staffList.find(x => x.id === f.teacher.value);
+          try {
+            const r = await api('enrol', { body: { enrol: { lead: ld.id, name: f.name.value.trim(), email: f.email.value.trim(), phone: f.phone.value.trim(), level: f.level.value,
+              teacher: t ? { id: t.id, name: t.name || t.email } : null, pkg: f.pkg.value, month: f.month.value, amount: f.amount.value, status: f.status.value, invite: f.invite.checked } } });
+            const iv = r.invite || {};
+            roster = null; crmCache = {}; board = null; rendered.students = false;
+            leadsCache = leadsCache.map(x => x.id === ld.id ? (r.lead || { ...x, stage: 'scheduled', student: r.person.id }) : x); leadCount();
+            closeDrawer();
+            toast(iv.sent ? L(`Talaba qoʻshildi. Taklif ${esc(r.person.email)} ga yuborildi.`, `Студент добавлен. Приглашение отправлено на ${esc(r.person.email)}.`, `Enrolled. Login invite sent to ${esc(r.person.email)}.`)
+              : iv.exists ? L('Talaba qoʻshildi. Uning kirishi bor edi: talaba kirishi qoʻshildi.', 'Студент добавлен. Вход у него уже был: доступ студента добавлен.', 'Enrolled. They already had a login: student access added.')
+              : iv.why === 'off' ? L('Talaba qoʻshildi. Taklif yuborilmadi.', 'Студент добавлен. Приглашение не отправлено.', 'Enrolled. No invite sent.')
+              : L('Talaba qoʻshildi, lekin taklif yuborilmadi: Netlify’da taklif qiling.', 'Студент добавлен, но приглашение не ушло: пригласите в Netlify.', 'Enrolled, but the invite could not be sent: invite them in Netlify.'));
+            RENDER.leads(v);
+          } catch (err) { leadErr(p, err); btn.disabled = false; }
         });
       };
       const leadAdd = v => {
@@ -1773,8 +1821,8 @@
             const actions = l => `<div class="row-act">${startBtn({ ...l, student: s.id })}${unmarked(l) && !l.started ? markBtns(l) : ''}<button type="button" class="icon-btn" data-edit-lesson="${esc(l.id)}" aria-label="Edit">${I('edit')}</button><button type="button" class="icon-btn" data-del-lesson="${esc(l.id)}" aria-label="Delete">${I('x')}</button></div>`;
             const toMark = S.schedule.filter(unmarked).length;
             const TTs = S.timetable && S.timetable.slots && S.timetable.slots.length ? S.timetable : null, nm = nextMonthKey();
-            const ttCard = `<div class="card tt-card" style="margin-bottom:18px"><div class="card-h"><h3>${L('Haftalik jadval', 'Расписание на неделю', 'Weekly timetable')}</h3><div class="btn-row">${TTs ? `<button type="button" class="btn btn-p btn-sm" data-tt-next>${I('calendar')}${L(`${esc(monthTxtIn(nm, 'uz'))} darslarini yaratish`, `Создать занятия: ${esc(monthTxtIn(nm, 'ru'))}`, `Create ${esc(monthTxtIn(nm, 'en'))} lessons`)}</button>` : ''}<button type="button" class="btn ${TTs ? 'btn-s' : 'btn-p'} btn-sm" data-tt-edit>${I('edit')}${TTs ? L('Oʻzgartirish', 'Изменить', 'Change') : L('Jadval tuzish', 'Составить расписание', 'Set a timetable')}</button></div></div>
-              ${TTs ? `<div class="tt-chips">${ttChips(TTs)}</div><p class="muted" style="margin-top:10px;font-size:.88rem">${L('Vaqt', 'Время', 'Times')}: ${esc(tzName(TTs.tz))}${TTs.teacher ? ' · ' + esc(TTs.teacher.name) : ''}</p>` : `<p class="muted">${L('Kunlar va vaqtni bir marta tanlang: sayt butun oy darslarini yaratadi. Keyin istalgan darsni alohida oʻzgartirish mumkin.', 'Выберите дни и время один раз: сайт создаст занятия на весь месяц. Потом любое занятие можно изменить отдельно.', 'Pick the days and times once: the site creates the whole month’s lessons. You can still change any single lesson afterwards.')}</p>`}</div>`;
+            const ttCard = `<div class="card tt-card" style="margin-bottom:18px"><div class="card-h"><h3>${L('Haftalik jadval', 'Расписание на неделю', 'Weekly timetable')}</h3><div class="btn-row"><button type="button" class="btn ${TTs ? 'btn-s' : 'btn-p'} btn-sm" data-tt-edit>${I('edit')}${TTs ? L('Oʻzgartirish', 'Изменить', 'Change') : L('Jadval tuzish', 'Составить расписание', 'Set a timetable')}</button></div></div>
+              ${TTs ? `<div class="tt-chips">${ttChips(TTs)}</div><p class="muted" style="margin-top:10px;font-size:.88rem">${L('Vaqt', 'Время', 'Times')}: ${esc(tzName(TTs.tz))}${TTs.teacher ? ' · ' + esc(TTs.teacher.name) : ''} · ${L('darslar oʻzi davom etadi', 'занятия продолжаются сами', 'lessons keep coming by themselves')}</p>` : `<p class="muted">${L('Kunlar va vaqtni bir marta tanlang: darslar 5 hafta oldinga qoʻshiladi va oʻzi davom etadi. Istalgan darsni alohida oʻzgartirish mumkin.', 'Выберите дни и время один раз: занятия добавятся на 5 недель вперёд и дальше будут добавляться сами. Любое занятие можно изменить отдельно.', 'Pick the days and times once: lessons are added 5 weeks ahead and keep coming by themselves. You can still change any single lesson.')}</p>`}</div>`;
             body = `${next[0] ? `<div style="margin-bottom:18px">${nextCard({ ...next[0], student: s.id }, true, '')}</div>` : ''}${ttCard}<div class="card"><div class="card-h"><h3>${L('Keyingi darslar', 'Ближайшие занятия', 'Upcoming lessons')}</h3><button type="button" class="btn btn-p btn-sm" data-add-lesson>${I('calendar')}${L('Dars qoʻshish', 'Добавить занятие', 'Add a lesson')}</button></div>
               ${next.length ? capList(next, l => lessonItem(l, actions(l))) : `<p class="muted">${L('Rejalashtirilgan dars yoʻq.', 'Нет запланированных занятий.', 'No lessons planned.')}</p>`}</div>
               ${past.length ? `<div class="card" style="margin-top:18px"><div class="card-h"><h3>${L('Oʻtgan darslar', 'Прошедшие занятия', 'Past lessons')}</h3>${toMark ? `<span class="tag warn">${toMark} ${L('belgilanmagan', 'не отмечено', 'to mark')}</span>` : ''}</div><ul class="list lessons-past">${past.slice(0, 30).map(l => lessonItem(l, actions(l))).join('')}</ul></div>` : ''}`;
@@ -1902,17 +1950,16 @@
               <select name="minutes" aria-label="Length">${[30, 45, 60, 90, 120].map(m => `<option value="${m}"${+x.minutes === m ? ' selected' : ''}>${m} ${T('daq', 'мин', 'min')}</option>`).join('')}</select>
               <select name="kind" aria-label="Type">${['teach', 'speak', 'mentor'].map(k => `<option value="${k}"${x.kind === k ? ' selected' : ''}>${KT[k]}</option>`).join('')}</select>
               <button type="button" class="icon-btn" data-tt-del aria-label="Remove">${I('x')}</button></div>`;
-            const months = [curMonthLocal(), nextMonthKey()];
             const p = openDrawer(`${dHead(L('Haftalik jadval', 'Расписание на неделю', 'Weekly timetable'), esc(s.name || s.email))}
               <form id="tt-form">
                 <div class="tt-rows">${cur.slots.map(row).join('')}</div>
                 <button type="button" class="btn btn-s btn-sm" data-tt-add style="margin:4px 0 16px">${I('calendar')}${L('Kun qoʻshish', 'Добавить день', 'Add a day')}</button>
-                <div class="row2"><label>${L('Vaqt zonasi', 'Часовой пояс', 'Time zone')}<select name="tz">${TZS.map(z => `<option value="${esc(z)}"${z === (cur.tz || 'Asia/Tashkent') ? ' selected' : ''}>${esc(tzName(z))}</option>`).join('')}</select></label>
-                <label>${L('Qaysi oy', 'Какой месяц', 'Which month')}<select name="month">${months.map((m, i) => `<option value="${m}">${esc(monthTxt(m))}${i ? '' : ' · ' + T('bugundan', 'с сегодня', 'from today')}</option>`).join('')}</select></label></div>
+                <div><label>${L('Vaqt zonasi', 'Часовой пояс', 'Time zone')}<select name="tz">${TZS.map(z => `<option value="${esc(z)}"${z === (cur.tz || 'Asia/Tashkent') ? ' selected' : ''}>${esc(tzName(z))}</option>`).join('')}</select></label>
+                </div>
                 ${isLimited ? '' : `<label>${L('Oʻqituvchi', 'Преподаватель', 'Teacher')}<select name="teacher"><option value="">${T('— Talabaning oʻqituvchisi', '— Преподаватель студента', '— The student’s teacher')}</option>${staffList.map(t => `<option value="${esc(t.id)}"${cur.teacher && cur.teacher.id === t.id ? ' selected' : ''}>${esc(t.name || t.email)}</option>`).join('')}</select></label>`}
-                <p class="note" style="margin:4px 0 14px">${L('Qayta yaratilganda, jadvaldagi kelgusi darslar yangilanadi. Belgilangan yoki qoʻlda oʻzgartirilgan darslar oʻz holicha qoladi.', 'При повторном создании будущие занятия из расписания обновятся. Отмеченные и изменённые вручную занятия останутся как есть.', 'Creating again updates the upcoming timetable lessons. Lessons already marked or changed by hand stay as they are.')}</p>
+                <p class="note" style="margin:4px 0 14px">${L('Darslar 5 hafta oldinga qoʻshiladi va oʻzi davom etadi. Belgilangan yoki qoʻlda oʻzgartirilgan darslar oʻz holicha qoladi.', 'Занятия добавляются на 5 недель вперёд и дальше продолжаются сами. Отмеченные или изменённые вручную занятия остаются как есть.', 'Lessons are added 5 weeks ahead and keep coming by themselves. Lessons already marked or changed by hand stay as they are.')}</p>
                 <p class="form-msg"></p>
-                <button class="btn btn-p" type="submit">${I('check')}${L('Darslarni yaratish', 'Создать занятия', 'Create lessons')}</button>
+                <button class="btn btn-p" type="submit">${I('check')}${L('Haftalik vaqtni saqlash', 'Сохранить время', 'Save weekly times')}</button>
               </form>`);
             const rows = p.querySelector('.tt-rows');
             const bindDel = () => rows.querySelectorAll('[data-tt-del]').forEach(b => { b.onclick = () => { b.closest('.tt-row').remove(); }; });
@@ -1922,7 +1969,7 @@
               e.preventDefault(); const f = e.target, btn = f.querySelector('[type=submit]');
               const slots = [...rows.querySelectorAll('.tt-row')].map(r => ({ day: +r.querySelector('[name=day]').value, time: r.querySelector('[name=time]').value, minutes: +r.querySelector('[name=minutes]').value, kind: r.querySelector('[name=kind]').value })).filter(x => /^\d\d:\d\d$/.test(x.time));
               btn.disabled = true;
-              try { await ttApply({ slots, tz: f.tz.value }, f.month.value, f.teacher ? f.teacher.value : ''); closeDrawer(); }
+              try { await ttApply({ slots, tz: f.tz.value }, curMonthLocal(), f.teacher ? f.teacher.value : ''); closeDrawer(); }
               catch (err) { formMsg(p, err); btn.disabled = false; }
             });
           };

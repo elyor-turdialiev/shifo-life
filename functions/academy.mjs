@@ -147,6 +147,84 @@ function groupTimes(slots, tz, from, to) {
   return out.sort((a, b) => a.t - b.t);
 }
 const GROUP_TZ = ['Asia/Tashkent', 'America/New_York', 'America/Chicago', 'America/Los_Angeles'];
+
+/* ---------- weekly lessons that keep going ----------
+   A student's weekly timetable and every group keep their lessons filled 5 weeks ahead: each day
+   (scheduled function refill.mjs) and whenever a student's page is opened. `until` records how far
+   lessons were already made, so a lesson deleted by hand is not made again. */
+const AHEAD = 35 * 864e5;
+const bySt = (x, y) => Date.parse(x.start) - Date.parse(y.start);
+export async function refillStudent(store, sid, now = Date.now()) {
+  const tt = await store.get(`s/${sid}/timetable`, { type: 'json' });
+  if (!tt || !Array.isArray(tt.slots) || !tt.slots.length) return 0;
+  const list = (await store.get(`s/${sid}/schedule`, { type: 'json' })) || [];
+  const last = list.filter(l => l.tt && !l.group).reduce((m, l) => Math.max(m, Date.parse(l.start) || 0), 0);
+  const from = Math.max(now, tt.until ? Date.parse(tt.until) : last + 1), to = now + AHEAD;
+  if (!(from < to)) return 0;
+  const taken = new Set(list.flatMap(l => [Date.parse(l.start), l.ttFrom ? Date.parse(l.ttFrom) : NaN]));
+  const fresh = [];
+  try {
+    tt.slots.forEach(x => groupTimes([{ day: +x.day, time: x.time, minutes: +x.minutes || 60 }], tt.tz || 'Asia/Tashkent', from, to).forEach(o => {
+      if (taken.has(o.t)) return; taken.add(o.t);
+      fresh.push({ id: uid(), start: new Date(o.t).toISOString(), minutes: o.minutes, title: '', link: '', note: '', kind: PARTS.includes(x.kind) ? x.kind : 'teach', status: 'planned', teacher: tt.teacher || null, tt: true });
+    }));
+  } catch (e) { return 0; }                         // a time zone the server does not know: leave it
+  if (fresh.length) await store.setJSON(`s/${sid}/schedule`, list.concat(fresh).sort(bySt));
+  await store.setJSON(`s/${sid}/timetable`, { ...tt, until: new Date(to).toISOString() });
+  return fresh.length;
+}
+async function refillGroup(store, g, now) {
+  const from = Math.max(now, g.until ? Date.parse(g.until) : (Date.parse(g.updated) || now) + AHEAD), to = now + AHEAD;
+  if (!(from < to)) return 0;
+  const times = groupTimes(g.slots, g.tz || 'Asia/Tashkent', from, to);
+  let made = 0;
+  await Promise.all(g.members.map(async m => {
+    const list = (await store.get(`s/${m}/schedule`, { type: 'json' })) || [];
+    const taken = new Set(list.filter(l => l.group === g.id).map(l => Date.parse(l.start)));
+    const fresh = times.filter(x => !taken.has(x.t)).map(x => ({ id: uid(), start: new Date(x.t).toISOString(), minutes: x.minutes, title: `Group: ${g.name}`, link: '', note: '', kind: 'teach', status: 'planned', teacher: g.teacher, tt: true, group: g.id }));
+    if (fresh.length) { made += fresh.length; await store.setJSON(`s/${m}/schedule`, list.concat(fresh).sort(bySt)); }
+  }));
+  g.until = new Date(to).toISOString();
+  return made;
+}
+/* login invite through Netlify Identity: Netlify gives functions a short-lived admin token.
+   A new email gets the usual "You've been invited" email; an email that already has a login just gets
+   its roles (student + level) added. Returns { sent, exists, why } — why: 'unavailable' when no token. */
+export async function identityInvite(email, roles) {
+  const ctx = globalThis.netlifyIdentityContext;
+  if (!ctx || !ctx.url || !ctx.token) return { sent: false, exists: false, why: 'unavailable' };
+  const H = { Authorization: `Bearer ${ctx.token}`, 'Content-Type': 'application/json' };
+  let user = null, sent = false;
+  const r = await fetch(`${ctx.url}/invite`, { method: 'POST', headers: H, body: JSON.stringify({ email }) });
+  if (r.ok) { user = await r.json(); sent = true; }
+  else {
+    for (let page = 1; page <= 20 && !user; page++) {
+      const lr = await fetch(`${ctx.url}/admin/users?page=${page}&per_page=100`, { headers: H });
+      if (!lr.ok) break;
+      const users = ((await lr.json()) || {}).users || [];
+      user = users.find(u => String(u.email || '').toLowerCase() === email) || null;
+      if (users.length < 100) break;
+    }
+    if (!user) return { sent: false, exists: false, why: 'invite_failed' };
+  }
+  const had = ((user.app_metadata || {}).roles || []).map(x => String(x).toLowerCase());
+  if (!['ceo', 'admin', 'manager', 'teacher'].some(x => had.includes(x))) {   // never touch a staff login
+    const next = [...new Set(had.filter(x => !['b1', 'b2', 'c1'].includes(x) || !roles.some(y => ['b1', 'b2', 'c1'].includes(y))).concat(roles))];
+    if (user.id) await fetch(`${ctx.url}/admin/users/${user.id}`, { method: 'PUT', headers: H, body: JSON.stringify({ app_metadata: { ...(user.app_metadata || {}), roles: next } }) });
+  }
+  return { sent, exists: !sent, why: '' };
+}
+export async function refillAll(store, lister = store, now = Date.now()) {
+  const people = (await store.get('crm/people', { type: 'json' })) || {};
+  const off = new Set(Object.values(people).filter(p => p && p.active === false).map(p => p.id));
+  const sids = (await lister.list({ prefix: 's/' })).blobs.map(b => b.key).filter(k => k.endsWith('/timetable')).map(k => k.slice(2, -10)).filter(x => ID.test(x) && !off.has(x));
+  let lessons = 0;
+  for (const sid of sids) lessons += await refillStudent(store, sid, now).catch(() => 0);
+  const groups = (await store.get('crm/groups', { type: 'json' })) || {};
+  for (const g of Object.values(groups)) lessons += await refillGroup(store, g, now).catch(() => 0);
+  if (Object.keys(groups).length) await store.setJSON('crm/groups', groups);
+  return { students: sids.length, groups: Object.keys(groups).length, lessons };
+}
 const clubClean = (C, old) => ({
   tz: 'Asia/Tashkent', minutes: Math.min(180, Math.max(30, Math.round(+C.minutes || old.minutes || 90))),
   sessions: (Array.isArray(C.sessions) ? C.sessions : old.sessions).slice(0, 7).map(x => ({ day: Math.min(7, Math.max(1, Math.round(+x.day) || 6)), time: /^([01]\d|2[0-3]):[0-5]\d$/.test(x.time || '') ? x.time : '19:00' })),
@@ -243,6 +321,7 @@ export default async (req) => {
     return sid;
   };
   const view = async sid => {
+    await refillStudent(store, sid).catch(() => 0);
     const [schedule, homework, payments] = await Promise.all([read(sid, 'schedule'), read(sid, 'homework'), read(sid, 'payments')]);
     const [pkgs, assign, rooms, timetable] = await Promise.all([getPkgs(), getAssign(), getRooms(), store.get(`s/${sid}/timetable`, { type: 'json' })]);
     const out = { schedule: schedule.map(l => withRoom(l, sid, assign, rooms)), homework, checks: (await store.get(`s/${sid}/checks`, { type: 'json' })) || {}, timetable: timetable || null,
@@ -563,6 +642,55 @@ export default async (req) => {
       return json(200, { lead });
     }
 
+    /* Enrol a paid lead in one step: the student record (name, phone, email, level), their teacher,
+       the first month's package and payment, the lead closed as scheduled, and (if ticked) the login invite.
+       Someone signing in later with this email keeps this student record (see the top of the handler). */
+    if (action === 'enrol') {
+      if (!me.manage) return fail(403, 'manager');
+      const E = b.enrol || {}, now = new Date().toISOString(), by = me.name || me.email;
+      const email = str(E.email, 120).toLowerCase(), name = str(E.name, 100);
+      if (!name) return fail(400, 'name');
+      if (!/^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/.test(email)) return fail(400, 'email');
+      const level = ['b1', 'b2', 'c1'].includes(E.level) ? E.level : '';
+      const people = (await store.get('crm/people', { type: 'json' })) || {};
+      if (Object.values(people).some(p => p && p.kind === 'teacher' && String(p.email || '').toLowerCase() === email)) return fail(409, 'teacher_email');
+      const old = Object.values(people).find(p => p && p.kind !== 'teacher' && String(p.email || '').trim().toLowerCase() === email) || null;
+      const id = old ? old.id : 'p-' + uid();
+      const person = { ...(old || {}), id, kind: 'student', name, phone: str(E.phone, 40) || (old && old.phone) || '', email, level: level || (old && old.level) || '',
+        since: (old && old.since) || now.slice(0, 10), note: old ? old.note || '' : str(E.note, 500), active: true, at: now, by };
+      // the first payment, checked before anything is saved
+      let payment = null;
+      const pkgs = await getPkgs(), P = pkgs.find(x => x.id === E.pkg);
+      if (P) {
+        const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(E.month || '') ? E.month : now.slice(0, 7);
+        const status = ['paid', 'partial', 'due', 'overdue'].includes(E.status) ? E.status : 'paid';
+        const list = await read(id, 'payments');
+        const mine = new Set(Array.from({ length: lengthOf(P) }, (_, i) => addMonth(month, i)));
+        if (Object.keys(coverage(pkgs, list)).some(m => mine.has(m))) return fail(409, 'month_taken');
+        payment = { id: uid(), month, pkg: P.id, amount: Math.max(0, Math.round((E.amount === '' || E.amount == null ? +P.price : +E.amount || 0) * 100) / 100), status, note: 'Enrolled' };
+        await write(id, 'payments', list.concat(payment).sort((x, y) => y.month.localeCompare(x.month)));
+      }
+      people[id] = person;
+      await store.setJSON('crm/people', people);
+      let teacher = null;
+      if (E.teacher && ID.test(E.teacher.id || '')) {
+        const A = await getAssign(); teacher = { id: E.teacher.id, name: str(E.teacher.name, 100) }; A[id] = teacher;
+        await store.setJSON('crm/assign', A);
+      }
+      let lead = null;
+      if (E.lead && (ID.test(E.lead) || /^[a-z0-9]{6,40}$/i.test(E.lead))) {
+        lead = leadOut(await store.get(`leads/${E.lead}`, { type: 'json' }));
+        if (lead) {
+          lead.history = (lead.history || []).concat({ at: now, by, from: lead.stage, to: 'scheduled', note: 'Enrolled as a student' }).slice(-100);
+          Object.assign(lead, { stage: 'scheduled', follow: '', updated: now, student: id, email: lead.email || email });
+          await store.setJSON(`leads/${lead.id}`, lead);
+        }
+      }
+      let invite = { sent: false, exists: false, why: 'off' };
+      if (E.invite) invite = await identityInvite(email, ['student'].concat(person.level ? [person.level] : [])).catch(() => ({ sent: false, exists: false, why: 'invite_failed' }));
+      return json(200, { person, teacher, payment, lead, invite });
+    }
+
     if (action === 'room-save') {                     // a teacher's own class room link, used by their lessons without a link
       const link = str(b.link, 500);
       if (link && !/^https:\/\/\S+$/i.test(link)) return fail(400, 'link');
@@ -597,7 +725,7 @@ export default async (req) => {
       const tp = G0.teacher && people[G0.teacher] && people[G0.teacher].kind === 'teacher' ? people[G0.teacher] : null;
       const teacher = tp ? { id: tp.id, name: tp.name } : G0.teacher && ID.test(G0.teacher) ? { id: G0.teacher, name: str(G0.teacherName, 100) } : null;
       const group = { id: id || uid(), name: str(G0.name, 80) || 'Group', plan: str(G0.plan, 40), level: ['b1', 'b2', 'c1'].includes(G0.level) ? G0.level : '',
-        teacher, tz, slots, members, created: old ? old.created : new Date().toISOString(), updated: new Date().toISOString(), by: me.name || me.email };
+        teacher, tz, slots, members, created: old ? old.created : new Date().toISOString(), updated: new Date().toISOString(), until: new Date(until).toISOString(), by: me.name || me.email };
       if (!slots.length) return fail(400, 'slots');
       // lessons for the next 5 weeks: the same times for every member, marked with the group
       const times = groupTimes(slots, tz, now, until), title = `Group: ${group.name}`;
@@ -720,13 +848,16 @@ export default async (req) => {
         .filter(x => !isNaN(x.start) && +x.start >= Math.max(now, from) && +x.start < to)
         .map(x => ({ id: uid(), start: x.start.toISOString(), minutes: x.minutes, title: '', link: '', note: '', kind: x.kind, status: 'planned', teacher, tt: true }));
       const list = await read(sid, 'schedule');
-      const keep = list.filter(l => !(l.tt && (!l.status || l.status === 'planned') && Date.parse(l.start) >= Math.max(now, from) && Date.parse(l.start) < to));
+      // group lessons are the group's; this student's own timetable lessons from this month on follow the new pattern
+      const keep = list.filter(l => !(l.tt && !l.group && (!l.status || l.status === 'planned') && Date.parse(l.start) >= Math.max(now, from)));
       const taken = new Set(keep.flatMap(l => [Date.parse(l.start), l.ttFrom ? Date.parse(l.ttFrom) : NaN]));
       const fresh = made.filter(x => !taken.has(Date.parse(x.start)));
       const next = keep.concat(fresh).sort((x, y) => Date.parse(x.start) - Date.parse(y.start));
-      const timetable = { slots, tz: str(T0.tz, 60) || 'Asia/Tashkent', teacher, updated: new Date().toISOString(), by: me.name || me.email };
+      const timetable = { slots, tz: str(T0.tz, 60) || 'Asia/Tashkent', teacher, updated: new Date().toISOString(), until: new Date(to).toISOString(), by: me.name || me.email };
       await Promise.all([write(sid, 'schedule', next), store.setJSON(`s/${sid}/timetable`, timetable)]);
-      return json(200, { schedule: await shown(next), timetable, made: fresh.length, removed: list.length - keep.length });
+      const more = await refillStudent(store, sid).catch(() => 0);   // and on, 5 weeks ahead
+      const after = more ? await read(sid, 'schedule') : next;
+      return json(200, { schedule: await shown(after), timetable: (await store.get(`s/${sid}/timetable`, { type: 'json' })) || timetable, made: fresh.length + more, removed: list.length - keep.length });
     }
 
     if (action === 'hw-save') {

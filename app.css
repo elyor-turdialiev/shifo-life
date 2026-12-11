@@ -854,3 +854,8 @@ button.link{background:none;border:0;padding:0;font:inherit;font-weight:600;curs
 .grp-members span.muted{border:0;padding:0}
 .grp-row{grid-template-columns:minmax(0,1fr) 140px 132px auto}
 @media (max-width:620px){.grp-bar{flex-direction:column;align-items:stretch}.grp-row{grid-template-columns:1fr 1fr}.grp-row .icon-btn{justify-self:end}}
+/* enrol */
+.enrol-inv{margin:14px 0 6px;align-items:flex-start}
+.enrol-inv span{line-height:1.4}
+.enrol-inv b{font-weight:600;word-break:break-all}
+.enrol-next{font-size:.88rem;margin:6px 0 12px}
