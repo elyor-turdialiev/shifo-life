@@ -861,3 +861,23 @@ button.link{background:none;border:0;padding:0;font:inherit;font-weight:600;curs
 .enrol-next{font-size:.88rem;margin:6px 0 12px}
 .lc-trial{display:flex;align-items:center;gap:6px;margin:6px 0 0;font-size:.85rem;font-weight:600;color:var(--garnet)}
 .lc-trial svg{width:15px;height:15px;flex:none}
+/* Mavjuda opa's consultations */
+.cs-week{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:6px 24px}
+.cs-week li{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid var(--line);font-size:.92rem}
+.cs-week li span{color:var(--muted)}
+.cs-days{display:grid;gap:10px;margin:8px 0 16px}
+.cs-day{display:grid;grid-template-columns:110px 1fr;gap:6px 12px;align-items:start;padding:10px 0;border-bottom:1px solid var(--line)}
+.cs-day>b{font-weight:600;padding-top:8px}
+.cs-day>.link{grid-column:2;justify-self:start;font-size:.88rem}
+.cs-rngs{display:grid;gap:6px}
+.cs-rng{display:flex;align-items:center;gap:6px}
+.cs-rng input{width:auto;min-width:0;flex:1}
+.cs-free{display:grid;gap:12px;max-height:330px;overflow:auto;margin:0 0 16px;padding-right:4px}
+.cs-fday b{display:block;font-weight:600;margin-bottom:6px;font-size:.9rem}
+.cs-free .pills{display:flex;flex-wrap:wrap;gap:6px}
+.cs-free .pill{position:relative;display:inline-flex;background:none;padding:0;font-weight:500}
+.cs-free .pill input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.cs-free .pill span{padding:7px 12px;border:1px solid var(--line);border-radius:999px;font-size:.88rem;font-variant-numeric:tabular-nums;background:#fff}
+.cs-free .pill input:checked+span{background:var(--garnet);border-color:var(--garnet);color:#fff}
+.cs-free .pill input:focus-visible+span{outline:2px solid var(--garnet);outline-offset:2px}
+@media (max-width:620px){.cs-day{grid-template-columns:1fr}.cs-day>.link{grid-column:1}}

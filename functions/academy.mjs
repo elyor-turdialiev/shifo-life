@@ -118,6 +118,38 @@ const tzOff = (ms, tz) => {
     .formatToParts(new Date(ms)).map(x => [x.type, x.value]));
   return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute, +p.second) - Math.floor(ms / 1000) * 1000;
 };
+/* ---------- Mavjuda opa's consultations ----------
+   She sets her weekly hours once; Maftuna books a paid, waitlisted lead into one of the free times.
+   consult/settings  { tz, minutes, week: {1..7: [[from, to], …]}, off: [YYYY-MM-DD], link }
+   consult/b/<id>    one booking;  consult/slot/<startISO>  lock, written only if new, so a time is never taken twice */
+const CONSULT_DEFAULT = { tz: 'Asia/Tashkent', minutes: 45, week: { 1: [], 2: [], 3: [], 4: [], 5: [], 6: [], 7: [] }, off: [], link: '' };
+const CONSULT_KINDS = ['abroad', 'diploma', 'academy'];
+const CONSULT_VIA = ['whatsapp', 'telegram', 'phone', 'link'];
+const HM = /^([01]\d|2[0-3]):[0-5]\d$/;
+const consultClean = S0 => {
+  const S = { ...CONSULT_DEFAULT, ...(S0 || {}) };
+  const week = {};
+  for (let d = 1; d <= 7; d++) week[d] = (Array.isArray(S.week && S.week[d]) ? S.week[d] : []).filter(r => Array.isArray(r) && HM.test(r[0]) && HM.test(r[1]) && r[0] < r[1]).slice(0, 4);
+  return { tz: GROUP_TZ.includes(S.tz) ? S.tz : 'Asia/Tashkent', minutes: [30, 45, 60, 90].includes(+S.minutes) ? +S.minutes : 45, week,
+    off: (Array.isArray(S.off) ? S.off : []).filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x)).slice(0, 120), link: /^https:\/\/\S+$/i.test(S.link || '') ? String(S.link).slice(0, 500) : '' };
+};
+const ymdIn = (ms, tz) => new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date(ms));
+function consultFree(S, taken, now = Date.now()) {          // every start time in the next 21 days, minus booked ones and the next 2 hours
+  const out = [];
+  for (let k = 0; k <= 21; k++) {
+    const date = ymdIn(now + k * 864e5, S.tz);
+    if (S.off.includes(date)) continue;
+    const wd = ((new Date(date + 'T12:00:00Z').getUTCDay() + 6) % 7) + 1;
+    for (const [a, z] of S.week[wd] || []) {
+      const end = wallToUtc(date, z, S.tz);
+      for (let t = wallToUtc(date, a, S.tz); t + S.minutes * 6e4 <= end; t += S.minutes * 6e4) {
+        const iso = new Date(t).toISOString();
+        if (t > now + 2 * 36e5 && !taken.has(iso) && !out.includes(iso)) out.push(iso);
+      }
+    }
+  }
+  return out.sort();
+}
 const wallToUtc = (date, time, tz) => { const [y, mo, d] = date.split('-').map(Number), [hh, mm] = time.split(':').map(Number), t0 = Date.UTC(y, mo - 1, d, hh, mm); return t0 - tzOff(t0 - tzOff(t0, tz), tz); };
 const WD = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 7 };
 /* the club's sessions that end after `from`, soonest first */
@@ -435,6 +467,16 @@ export default async (req) => {
         return json(200, { review, lessons: lessons.slice(0, 50), toMark: toMark.slice(0, 50), room: rooms[me.id] || '', self: me.id, club: clubOut });
       }
 
+      if (action === 'consults') {                   // Mavjuda opa's hours, her free times and booked consultations
+        if (!me.money) return fail(403, 'manager');
+        const S = consultClean(await store.get('consult/settings', { type: 'json' }));
+        const { blobs } = await store.list({ prefix: 'consult/b/' });
+        const all = (await Promise.all(blobs.map(x => store.get(x.key, { type: 'json' })))).filter(Boolean);
+        const now = Date.now(), live = all.filter(x => x.status === 'booked');
+        return json(200, { settings: S, free: consultFree(S, new Set(live.map(x => x.start)), now),
+          upcoming: live.filter(x => Date.parse(x.start) + x.minutes * 6e4 > now - 864e5).sort((x, y) => x.start.localeCompare(y.start)),
+          past: all.filter(x => x.status !== 'booked' || Date.parse(x.start) + x.minutes * 6e4 <= now - 864e5).sort((x, y) => y.start.localeCompare(x.start)).slice(0, 30) });
+      }
       if (action === 'groups') {                      // group classes: the groups, and who asked to study in a group
         if (!me.money) return fail(403, 'manager');
         const groups = Object.values((await store.get('crm/groups', { type: 'json' })) || {}).sort((a, b) => a.name.localeCompare(b.name));
@@ -658,6 +700,57 @@ export default async (req) => {
        Someone signing in later with this email keeps this student record (see the top of the handler). */
     /* Book trial: after the call, one click makes the student's account (login invite), assigns the teacher and puts
        the free trial lesson in their timetable, where they join it with the teacher's class link. The lead moves to Confirmed. */
+    if (action === 'consult-settings') {
+      if (!me.manage) return fail(403, 'manager');
+      const S = consultClean(b.settings);
+      await store.setJSON('consult/settings', { ...S, updated: new Date().toISOString(), by: me.name || me.email });
+      return json(200, { settings: S, free: consultFree(S, new Set()) });
+    }
+    if (action === 'consult-book') {                 // a paid, waitlisted lead gets one of Mavjuda opa's free times
+      if (!me.manage) return fail(403, 'manager');
+      const C0 = b.consult || {}, now = new Date().toISOString(), by = me.name || me.email;
+      if (!C0.paid) return fail(400, 'unpaid');
+      const leadId = /^[A-Za-z0-9-]{6,64}$/.test(C0.lead || '') ? C0.lead : '';
+      const lead = leadId ? leadOut(await store.get(`leads/${leadId}`, { type: 'json' })) : null;
+      if (!lead) return fail(404, 'lead');
+      const S = consultClean(await store.get('consult/settings', { type: 'json' }));
+      const { blobs } = await store.list({ prefix: 'consult/b/' });
+      const all = (await Promise.all(blobs.map(x => store.get(x.key, { type: 'json' })))).filter(Boolean);
+      const mine = all.find(x => x.lead === lead.id && x.status === 'booked');
+      const taken = new Set(all.filter(x => x.status === 'booked' && x !== mine).map(x => x.start));
+      const start = String(C0.start || '');
+      if (!consultFree(S, taken).includes(start)) return fail(409, 'slot_taken');
+      const id = uid();
+      const lock = await store.setJSON(`consult/slot/${start}`, { id }, { onlyIfNew: true });
+      if (lock && lock.modified === false) return fail(409, 'slot_taken');
+      const bk = { id, lead: lead.id, name: lead.name || '', phone: lead.phone || '', email: lead.email || '', start, minutes: S.minutes,
+        kind: CONSULT_KINDS.includes(C0.kind) ? C0.kind : 'abroad', via: CONSULT_VIA.includes(C0.via) ? C0.via : 'telegram', note: str(C0.note, 300), status: 'booked', at: now, by };
+      await store.setJSON(`consult/b/${id}`, bk);
+      if (mine) { await store.setJSON(`consult/b/${mine.id}`, { ...mine, status: 'moved', moved: id }); await store.delete(`consult/slot/${mine.start}`); }
+      const when = `${start.slice(0, 10)} ${new Intl.DateTimeFormat('en-GB', { timeZone: S.tz, hour: '2-digit', minute: '2-digit' }).format(new Date(start))} ${S.tz.split('/').pop()}`;
+      lead.history = (lead.history || []).concat({ at: now, by, ...(lead.stage !== 'scheduled' ? { from: lead.stage, to: 'scheduled' } : {}), note: `Consultation paid and booked: ${when} (${bk.via})` }).slice(-100);
+      Object.assign(lead, { stage: 'scheduled', follow: start.slice(0, 10), updated: now, consult: { id, start, minutes: S.minutes, via: bk.via, kind: bk.kind, tz: S.tz } });
+      await store.setJSON(`leads/${lead.id}`, lead);
+      return json(200, { booking: bk, lead });
+    }
+    if (action === 'consult-update') {               // done, or cancelled (frees the time; the lead goes back to the waitlist)
+      if (!me.manage) return fail(403, 'manager');
+      const key = `consult/b/${String(b.id || '').replace(/[^a-z0-9]/gi, '')}`, bk = await store.get(key, { type: 'json' });
+      if (!bk) return fail(404, 'booking');
+      if (!['done', 'cancelled'].includes(b.status)) return fail(400, 'status');
+      const now = new Date().toISOString(), by = me.name || me.email;
+      await store.setJSON(key, { ...bk, status: b.status, updated: now, by });
+      if (b.status === 'cancelled') {
+        await store.delete(`consult/slot/${bk.start}`);
+        const lead = leadOut(await store.get(`leads/${bk.lead}`, { type: 'json' }));
+        if (lead && lead.consult && lead.consult.id === bk.id) {
+          lead.history = (lead.history || []).concat({ at: now, by, from: lead.stage, to: 'waitlist', note: 'Consultation cancelled' }).slice(-100);
+          Object.assign(lead, { stage: 'waitlist', updated: now }); delete lead.consult;
+          await store.setJSON(`leads/${lead.id}`, lead);
+        }
+      }
+      return json(200, { ok: true });
+    }
     if (action === 'trial-book') {
       if (!me.manage) return fail(403, 'manager');
       const E = b.trial || {}, now = new Date().toISOString(), by = me.name || me.email;

@@ -351,6 +351,9 @@
 
   /* ================= Academy data (schedule, homework, payments) ================= */
   const LOC = { uz: 'uz-Latn-UZ', ru: 'ru-RU', en: 'en-GB' };
+  // a moment shown as the wall clock of a time zone (Mavjuda opa's consultations run on Tashkent time)
+  const inTz = (iso, tz) => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(iso)).map(x => [x.type, x.value])); return new Date(+p.year, p.month - 1, +p.day, +p.hour, +p.minute); };
+  const TZNAME = { 'Asia/Tashkent': () => T('Toshkent', 'Ташкент', 'Tashkent'), 'America/New_York': () => 'New York', 'America/Chicago': () => 'Chicago', 'America/Los_Angeles': () => 'Los Angeles' };
   const UZ_M = ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'Iyun', 'Iyul', 'Avgust', 'Sentabr', 'Oktabr', 'Noyabr', 'Dekabr'];
   const UZ_MS = ['Yan', 'Fev', 'Mar', 'Apr', 'May', 'Iyn', 'Iyl', 'Avg', 'Sen', 'Okt', 'Noy', 'Dek'];
   const UZ_W = ['Yakshanba', 'Dushanba', 'Seshanba', 'Chorshanba', 'Payshanba', 'Juma', 'Shanba'];
@@ -390,6 +393,8 @@
   }
   const ERRS = {
     teacher: L('Oʻqituvchini tanlang.', 'Выберите преподавателя.', 'Choose a teacher.'),
+    unpaid: L('Avval toʻlov olinganini belgilang.', 'Сначала отметьте, что оплата получена.', 'Tick that the consultation is paid first.'),
+    slot_taken: L('Bu vaqt band boʻlib qoldi. Boshqasini tanlang.', 'Это время уже заняли. Выберите другое.', 'That time was just taken. Pick another.'),
     past: L('Bu vaqt oʻtib ketgan: sana va vaqtni tekshiring.', 'Это время уже прошло: проверьте дату и время.', 'That time has passed: check the date and time.'),
     email: L('Toʻgʻri email yozing: kirish taklifi shu manzilga boradi.', 'Укажите верный email: приглашение уйдёт на него.', 'Enter a valid email: the login invite goes there.'),
     teacher_email: L('Bu email oʻqituvchiga tegishli.', 'Этот email принадлежит преподавателю.', 'That email belongs to a teacher.'),
@@ -1374,7 +1379,8 @@
             ${lastNote(x) && !(x.trial && x.stage === 'confirmed' && /^Trial booked:/.test(lastNote(x))) ? `<p class="lc-note"><span>${lastNote(x)}</span></p>` : ''}
             ${x.follow ? `<p class="lc-follow${x.follow < today ? ' late' : x.follow === today ? ' today' : ''}">${I('clock')}<span>${L('Qayta aloqa', 'Связаться', 'Follow up')}: ${dayFmt(new Date(x.follow + 'T12:00:00'))}</span></p>` : ''}
             ${x.trial && x.stage === 'confirmed' ? `<p class="lc-trial">${I('video')}<span>${L('Sinov', 'Пробный', 'Trial')}: ${dayFmt(new Date(x.trial.start))}, ${timeFmt(new Date(x.trial.start))}${x.trial.teacher ? ' · ' + esc(x.trial.teacher.name) : ''}</span></p>` : ''}
-            <div class="lc-act">${x.stage === 'reached' && canTrial(x) ? `<button type="button" class="btn btn-p btn-sm" data-trial="${esc(x.id)}">${I('video')}${L('Sinovga yozish', 'Записать на пробный', 'Book trial')}</button>` : canEnrol(x) ? `<button type="button" class="btn btn-p btn-sm" data-enrol="${esc(x.id)}">${I('user-plus')}${L('Talaba qilish', 'Зачислить', 'Enrol')}</button>` : nx ? `<button type="button" class="btn btn-p btn-sm" data-next="${esc(x.id)}">${STG[nx].t()} ${I('arrow')}</button>` : ''}${['applied', 'reached'].includes(x.stage) ? `<button type="button" class="btn btn-s btn-sm" data-noanswer="${esc(x.id)}">${L('Javob yoʻq', 'Нет ответа', 'No answer')}</button>` : ''}</div>
+            ${x.consult && x.stage === 'scheduled' ? `<p class="lc-trial">${I('calendar')}<span>${L('Konsultatsiya', 'Консультация', 'Consultation')}: ${dayFmt(inTz(x.consult.start, x.consult.tz || 'Asia/Tashkent'))}, ${timeFmt(inTz(x.consult.start, x.consult.tz || 'Asia/Tashkent'))} (${(TZNAME[x.consult.tz] || TZNAME['Asia/Tashkent'])()})</span></p>` : ''}
+            <div class="lc-act">${x.stage === 'waitlist' ? `<button type="button" class="btn btn-p btn-sm" data-consult="${esc(x.id)}">${I('calendar')}${L('Konsultatsiyaga yozish', 'Записать на консультацию', 'Book consultation')}</button>` : ''}${x.stage === 'reached' && canTrial(x) ? `<button type="button" class="btn btn-p btn-sm" data-trial="${esc(x.id)}">${I('video')}${L('Sinovga yozish', 'Записать на пробный', 'Book trial')}</button>` : canEnrol(x) ? `<button type="button" class="btn btn-p btn-sm" data-enrol="${esc(x.id)}">${I('user-plus')}${L('Talaba qilish', 'Зачислить', 'Enrol')}</button>` : nx ? `<button type="button" class="btn btn-p btn-sm" data-next="${esc(x.id)}">${STG[nx].t()} ${I('arrow')}</button>` : ''}${['applied', 'reached'].includes(x.stage) ? `<button type="button" class="btn btn-s btn-sm" data-noanswer="${esc(x.id)}">${L('Javob yoʻq', 'Нет ответа', 'No answer')}</button>` : ''}</div>
           </article>`; };
         v.innerHTML = `<div class="lead-tools">
             <input id="lead-find" type="search" placeholder="${T('Ism, telefon yoki email', 'Имя, телефон или email', 'Name, phone or email')}" value="${esc(leadFind)}" aria-label="Search">
@@ -1393,6 +1399,7 @@
           e.stopPropagation(); const ld = list.find(x => x.id === b.dataset.next), nx = nextOf(ld.stage); b.disabled = true;
           try { await moveLead(ld, { stage: nx }, v); toast(L(`${esc(ld.name)}: ${STG[nx].tt()}`, `${esc(ld.name)}: ${STG[nx].tt()}`, `${esc(ld.name)} → ${STG[nx].tt()}`)); RENDER.leads(v); } catch (err) { toast(errMsg(err)); b.disabled = false; }
         }));
+        v.querySelectorAll('[data-consult]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); consultForm(list.find(x => x.id === b.dataset.consult), v); }));
         v.querySelectorAll('[data-trial]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); trialForm(list.find(x => x.id === b.dataset.trial), v); }));
         v.querySelectorAll('[data-enrol]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); enrolForm(list.find(x => x.id === b.dataset.enrol), v); }));
         v.querySelectorAll('[data-noanswer]').forEach(b => b.addEventListener('click', async e => {
@@ -1420,6 +1427,7 @@
             <label>${L('Qayta aloqa sanasi', 'Дата следующего контакта', 'Follow up on')}<input type="date" name="follow" value="${esc(ld.follow || '')}"></label>
             <p class="form-msg"></p>
             <div class="btn-row lead-btns">
+              ${ld.stage === 'waitlist' || (ld.stage === 'scheduled' && ld.consult) ? `<button class="btn btn-p" type="button" data-consult-open>${I('calendar')}${ld.consult ? L('Konsultatsiya vaqtini oʻzgartirish', 'Перенести консультацию', 'Move the consultation') : L('Konsultatsiyaga yozish', 'Записать на консультацию', 'Book consultation')}</button>` : ''}
               ${canTrial(ld) ? `<button class="btn ${ld.stage === 'applied' ? 'btn-s' : 'btn-p'}" type="button" data-trial-open>${I('video')}${ld.trial ? L('Sinov vaqtini oʻzgartirish', 'Изменить время пробного', 'Change trial time') : L('Sinovga yozish', 'Записать на пробный', 'Book trial')}</button>` : ''}
               ${canTrial(ld) && ld.stage !== 'applied' ? '' : canEnrol(ld) ? `<button class="btn btn-p" type="button" data-enrol-open>${I('user-plus')}${L('Talaba qilish', 'Зачислить', 'Enrol')}</button>` : nextOf(ld.stage) ? `<button class="btn btn-p" type="submit" data-go="${nextOf(ld.stage)}">${STG[nextOf(ld.stage)].t()} ${I('arrow')}</button>` : ''}
               <button class="btn btn-s" type="submit" data-go="">${I('check')}${L('Izohni saqlash', 'Сохранить заметку', 'Save note')}</button>
@@ -1443,6 +1451,7 @@
         });
         const eo = p.querySelector('[data-enrol-open]'); if (eo) eo.addEventListener('click', () => enrolForm(ld, v));
         const to = p.querySelector('[data-trial-open]'); if (to) to.addEventListener('click', () => trialForm(ld, v));
+        const co = p.querySelector('[data-consult-open]'); if (co) co.addEventListener('click', () => consultForm(ld, v));
         const fb = p.querySelector('[data-fmt]');
         if (fb) fb.addEventListener('click', async () => { fb.disabled = true;
           try { await moveLead(ld, { fields: { format: fb.dataset.fmt } }, v); closeDrawer(); toast(fb.dataset.fmt === 'group' ? L('Guruh roʻyxatiga qoʻshildi.', 'Добавлен(а) в список на группу.', 'Added to the group list.') : L('Yakka darsga oʻtkazildi.', 'Переведён(а) на индивидуальные.', 'Switched to one-on-one.')); RENDER.leads(v); }
@@ -1454,6 +1463,37 @@
         });
       };
       /* Enrol: a paid Academy lead becomes a student in one step (student record, teacher, first month, login invite) */
+      /* Book consultation: a paid, waitlisted lead gets one of Mavjuda opa's free times */
+      const consultForm = async (ld, v) => {
+        let C; try { C = await api('consults'); } catch (e) { toast(errMsg(e)); return; }
+        const S = C.settings, tzn = TZNAME[S.tz]();
+        if (!C.free.length) { openDrawer(`${dHead(L('Konsultatsiyaga yozish', 'Записать на консультацию', 'Book consultation'), esc(ld.name || ''))}<p class="callout">${I('alert')}<span>${L('Mavjuda opaning boʻsh vaqti yoʻq. Avval CRM → Konsultatsiyalar boʻlimida uning haftalik vaqtlarini kiriting.', 'У Мавжуды опы нет свободного времени. Сначала укажите её недельные часы в CRM → Консультации.', 'Mavjuda opa has no free times. First enter her weekly hours in CRM → Consultations.')}</span></p>`); return; }
+        const byDay = {}; C.free.forEach(iso => { const d = inTz(iso, S.tz), k = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; (byDay[k] = byDay[k] || { d, list: [] }).list.push(iso); });
+        const kind0 = String(ld.interest || '').startsWith('academy') ? 'academy' : (ld.details && /diplom/i.test(JSON.stringify(ld.details))) ? 'diploma' : 'abroad';
+        const via0 = ['whatsapp', 'telegram'].includes(ld.contact) ? ld.contact : ld.contact === 'phone' ? 'phone' : 'telegram';
+        const p = openDrawer(`${dHead(ld.consult ? L('Konsultatsiya vaqtini oʻzgartirish', 'Перенести консультацию', 'Move the consultation') : L('Konsultatsiyaga yozish', 'Записать на консультацию', 'Book consultation'), esc(ld.name || ''))}
+          <form id="consult-form">
+            <p class="club-h">${L('Mavjuda opaning boʻsh vaqti', 'Свободное время Мавжуды опы', 'Mavjuda opa’s free times')} (${tzn})</p>
+            <div class="cs-free">${Object.values(byDay).map(g => `<div class="cs-fday"><b>${dayFmt(g.d)}</b><div class="pills">${g.list.map(iso => `<label class="pill"><input type="radio" name="start" value="${iso}" required><span>${timeFmt(inTz(iso, S.tz))}</span></label>`).join('')}</div></div>`).join('')}</div>
+            <div class="row2"><label>${L('Mavzu', 'Тема', 'Topic')}<select name="kind">${[['abroad', T('Chet elda oʻqish/ish', 'Учёба/работа за рубежом', 'Study / work abroad')], ['diploma', T('Diplom baholash', 'Оценка диплома', 'Diploma evaluation')], ['academy', 'Shifo Academy']].map(([k, t]) => `<option value="${k}"${kind0 === k ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
+            <label>${L('Qayerda', 'Где', 'Where')}<select name="via">${[['telegram', 'Telegram'], ['whatsapp', 'WhatsApp'], ['phone', T('Telefon qoʻngʻirogʻi', 'Звонок', 'Phone call')]].concat(S.link ? [['link', T('Video havola', 'Видеоссылка', 'Video link')]] : []).map(([k, t]) => `<option value="${k}"${via0 === k ? ' selected' : ''}>${t}</option>`).join('')}</select></label></div>
+            <label>${L('Izoh', 'Заметка', 'Note')}<input name="note" maxlength="300" placeholder="${T('Masalan: hamshiralik diplomi, AQSh', 'Например: диплом медсестры, США', 'e.g. nursing diploma, USA')}"></label>
+            <label class="check enrol-inv"><input type="checkbox" name="paid" required><span>${L('Konsultatsiya uchun toʻlov olindi', 'Консультация оплачена', 'The consultation is paid')}</span></label>
+            <p class="form-msg"></p>
+            <button class="btn btn-p" type="submit">${I('calendar')}${L('Yozish', 'Записать', 'Book')}</button>
+          </form>`);
+        const f = p.querySelector('form');
+        f.addEventListener('submit', async e => {
+          e.preventDefault(); const btn = f.querySelector('[type=submit]'); btn.disabled = true;
+          const start = (f.querySelector('input[name=start]:checked') || {}).value;
+          try {
+            const r = await api('consult-book', { body: { consult: { lead: ld.id, start, kind: f.kind.value, via: f.via.value, note: f.note.value.trim(), paid: f.paid.checked } } });
+            leadsCache = leadsCache.map(x => x.id === ld.id ? r.lead : x); leadCount(); closeDrawer();
+            toast(L(`Yozildi: ${dayFmt(inTz(start, S.tz))}, ${timeFmt(inTz(start, S.tz))} (${tzn}). Unga Telegram/WhatsApp’da yozing.`, `Записано: ${dayFmt(inTz(start, S.tz))}, ${timeFmt(inTz(start, S.tz))} (${tzn}). Сообщите человеку в Telegram/WhatsApp.`, `Booked: ${dayFmt(inTz(start, S.tz))}, ${timeFmt(inTz(start, S.tz))} (${tzn}). Let them know in Telegram/WhatsApp.`));
+            RENDER.leads(v);
+          } catch (err) { leadErr(p, err); btn.disabled = false; }
+        });
+      };
       const isAcademy = ld => String(ld.interest || '').startsWith('academy') && ld.interest !== 'academy-club';
       const canEnrol = ld => ld.stage === 'paid' && String(ld.interest || '').startsWith('academy') && !ld.enrolled;
       // Book trial: from the first call until the trial is given (Confirmed with a trial booked can move it)
@@ -1583,7 +1623,7 @@
         const taught = C.teachers.reduce((a, t) => a + t.lessons, 0), toMark = people.reduce((a, x) => a + (x.row.toMark || 0), 0);
         const low = x => { const m = x.row.month; return m && m.pkg && ((!m.parts.teach.unl && m.parts.teach.left <= 2) || Object.values(m.parts).some(p => p.over)); };
         const left = (m, k) => m && m.parts[k].unl ? `<span>∞</span><small> ${L('cheksiz', 'без лимита', 'no limit')}</small>` : m ? `<span class="${m.parts[k].over ? 'neg' : m.parts[k].left <= (k === 'mentor' ? 0 : 2) && m.pkg ? 'lowv' : ''}">${m.parts[k].over ? '−' + num(m.parts[k].over) : num(m.parts[k].left)}</span><small> / ${num(m.parts[k].own + m.parts[k].carry)}</small>` : '<span class="muted">—</span>';
-        const tabs = [['students', L('Talabalar', 'Студенты', 'Students')]].concat(isAdmin || isLimited ? [['teachers', isLimited ? L('Mening soatlarim', 'Мои часы', 'My hours') : L('Oʻqituvchilar', 'Преподаватели', 'Teachers')]] : []).concat(isMoney ? [['money', L('Toʻlovlar', 'Оплаты', 'Payments')], ['groups', L('Guruhlar', 'Группы', 'Groups')]] : []).concat([['packages', L('Paketlar', 'Пакеты', 'Packages')]]);
+        const tabs = [['students', L('Talabalar', 'Студенты', 'Students')]].concat(isAdmin || isLimited ? [['teachers', isLimited ? L('Mening soatlarim', 'Мои часы', 'My hours') : L('Oʻqituvchilar', 'Преподаватели', 'Teachers')]] : []).concat(isMoney ? [['money', L('Toʻlovlar', 'Оплаты', 'Payments')], ['groups', L('Guruhlar', 'Группы', 'Groups')], ['consults', L('Konsultatsiyalar', 'Консультации', 'Consultations')]] : []).concat([['packages', L('Paketlar', 'Пакеты', 'Packages')]]);
         if (!tabs.some(t => t[0] === crmTab)) crmTab = 'students';
         let body = '';
         if (crmTab === 'students') {
@@ -1610,6 +1650,26 @@
             ${rows.map(x => `<tr class="click" data-crm-open="${esc(x.st.id)}"><td><b>${esc(x.st.name || x.st.email)}</b></td><td>${esc(pk(x.row.pay.pkg)) || '—'}</td><td>${x.row.pay.prepaid ? `<span class="muted">${L(`${monthFmt(x.row.pay.from)} toʻlovida`, `в оплате за ${monthFmt(x.row.pay.from)}`, `in the ${monthFmt(x.row.pay.from)} payment`)}</span>` : money(x.row.pay.amount || 0)}</td><td>${PT[x.row.pay.status]}</td></tr>`).join('') || `<tr><td colspan="4" class="muted">${L('Bu oy uchun toʻlov kiritilmagan.', 'За этот месяц оплат нет.', 'No payments recorded for this month.')}</td></tr>`}
             </tbody></table></div></div>
             ${people.filter(x => !x.row.pay).length ? `<p class="note">${L('Bu oy toʻlovi kiritilmaganlar', 'Без оплаты в этом месяце', 'No payment this month')}: ${people.filter(x => !x.row.pay).map(x => esc(x.st.name || x.st.email)).join(', ')}</p>` : ''}`;
+        }
+        let CS = null;
+        if (crmTab === 'consults') {
+          try { CS = await api('consults'); } catch (e) { CS = { err: e, settings: null, free: [], upcoming: [], past: [] }; }
+          const S = CS.settings, tzn = S ? TZNAME[S.tz]() : '';
+          const DAYN = [L('Dushanba', 'Понедельник', 'Monday'), L('Seshanba', 'Вторник', 'Tuesday'), L('Chorshanba', 'Среда', 'Wednesday'), L('Payshanba', 'Четверг', 'Thursday'), L('Juma', 'Пятница', 'Friday'), L('Shanba', 'Суббота', 'Saturday'), L('Yakshanba', 'Воскресенье', 'Sunday')];
+          const has = S && Object.values(S.week).some(r => r.length);
+          const KIND = { abroad: L('Chet elda oʻqish/ish', 'Учёба/работа за рубежом', 'Study / work abroad'), diploma: L('Diplom baholash', 'Оценка диплома', 'Diploma evaluation'), academy: 'Shifo Academy' };
+          const VIA = { whatsapp: 'WhatsApp', telegram: 'Telegram', phone: L('Telefon', 'Телефон', 'Phone call'), link: L('Video havola', 'Видеоссылка', 'Video link') };
+          const row = (x, done) => `<tr><td><b>${dayFmt(inTz(x.start, S.tz))}, ${timeFmt(inTz(x.start, S.tz))}</b><br><span class="muted">${x.minutes} ${T('daq', 'мин', 'min')}</span></td><td><b>${esc(x.name || '—')}</b><br><span class="muted">${esc(x.phone || x.email || '')}</span></td><td>${KIND[x.kind] || ''}</td><td>${VIA[x.via] || ''}</td>
+            <td>${done ? `<span class="tag ${x.status === 'done' ? '' : 'grey'}">${x.status === 'done' ? L('Oʻtkazildi', 'Проведена', 'Done') : x.status === 'moved' ? L('Koʻchirildi', 'Перенесена', 'Moved') : L('Bekor qilindi', 'Отменена', 'Cancelled')}</span>` : `<span class="btn-row" style="margin:0;flex-wrap:nowrap"><button type="button" class="btn btn-p btn-xs" data-cs="${esc(x.id)}|done">${I('check')}${L('Oʻtkazildi', 'Проведена', 'Done')}</button><button type="button" class="btn btn-s btn-xs" data-cs="${esc(x.id)}|cancelled">${L('Bekor qilish', 'Отменить', 'Cancel')}</button></span>`}</td></tr>`;
+          body = CS.err ? `<div class="card">${errMsg(CS.err)}</div>` : `
+            <div class="card cs-hours"><div class="card-h"><h3>${I('calendar')}${L('Mavjuda opaning vaqtlari', 'Часы Мавжуды опы', 'Mavjuda opa’s hours')} <span class="muted">(${tzn})</span></h3><button type="button" class="btn btn-s btn-sm" data-cs-edit>${I('edit')}${L('Oʻzgartirish', 'Изменить', 'Edit hours')}</button></div>
+              ${has ? `<ul class="cs-week">${DAYN.map((n, i) => S.week[i + 1].length ? `<li><span>${n}</span><b>${S.week[i + 1].map(r => r.join('–')).join(', ')}</b></li>` : '').join('')}</ul>
+              <p class="muted" style="margin:10px 0 0">${L('Bitta konsultatsiya', 'Одна консультация', 'One consultation')}: ${S.minutes} ${T('daq', 'мин', 'min')} · ${L('Keyingi 3 haftada boʻsh vaqtlar', 'Свободных окон на 3 недели', 'Free times in the next 3 weeks')}: <b>${CS.free.length}</b>${S.off.length ? ` · ${L('Dam olish kunlari', 'Выходные', 'Days off')}: ${S.off.length}` : ''}</p>`
+              : `<p class="muted">${L('Hali vaqt kiritilmagan. “Oʻzgartirish”ni bosib, haftalik vaqtlarni bir marta kiriting: keyin navbatdagilar shu vaqtlarga yoziladi.', 'Часы ещё не заданы. Нажмите «Изменить» и один раз укажите недельные часы: в них будут записываться люди из очереди.', 'No hours yet. Click “Edit hours” and enter the weekly hours once: people on the waitlist are then booked into them.')}</p>`}</div>
+            <div class="card"><div class="card-h"><h3>${I('video')}${L('Yozilganlar', 'Записанные', 'Booked consultations')} <span class="muted">(${CS.upcoming.length})</span></h3></div>
+              ${CS.upcoming.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>${L('Vaqt', 'Время', 'When')} (${tzn})</th><th>${L('Kim', 'Кто', 'Who')}</th><th>${L('Mavzu', 'Тема', 'Topic')}</th><th>${L('Qayerda', 'Где', 'Where')}</th><th></th></tr></thead><tbody>${CS.upcoming.map(x => row(x, false)).join('')}</tbody></table></div>`
+              : `<p class="muted">${L('Hozircha yoʻq. Navbatdagi odam toʻlagach, Voronkada uning kartasidan “Konsultatsiyaga yozish”ni bosing.', 'Пока нет. Когда человек из очереди оплатит, нажмите «Записать на консультацию» на его карточке в Воронке.', 'None yet. Once someone on the waitlist has paid, click “Book consultation” on their card in the Funnel.')}</p>`}</div>
+            ${CS.past.length ? `<div class="card"><div class="card-h"><h3>${L('Oʻtganlar', 'Прошедшие', 'Earlier')}</h3></div><div class="tbl-wrap"><table class="tbl"><tbody>${CS.past.map(x => row(x, true)).join('')}</tbody></table></div></div>` : ''}`;
         }
         let GR = null;
         if (crmTab === 'groups') {
@@ -1661,6 +1721,42 @@
         v.querySelectorAll('[data-mshift]').forEach(b => b.addEventListener('click', () => { crmMonth = shiftMonth(crmMonth, +b.dataset.mshift); RENDER.crm(v); }));
         v.querySelectorAll('[data-crm-tab]').forEach(b => b.addEventListener('click', () => { crmTab = b.dataset.crmTab; RENDER.crm(v); }));
         v.querySelectorAll('[data-crm-open]').forEach(tr => { const go = () => { openStudent = tr.dataset.crmOpen; studentPage.tab = 'payments'; rendered.students = false; location.hash = 'students'; }; tr.addEventListener('click', go); tr.addEventListener('keydown', e => { if (e.key === 'Enter') go(); }); });
+        if (CS && !CS.err) {
+          const S = CS.settings;
+          v.querySelectorAll('[data-cs]').forEach(b => b.addEventListener('click', async () => {
+            const [id, status] = b.dataset.cs.split('|');
+            if (status === 'cancelled' && !confirmTwice(b)) return;
+            b.disabled = true;
+            try { await api('consult-update', { body: { id, status } }); leadsCache = null; toast(status === 'done' ? L('Belgilandi.', 'Отмечено.', 'Marked done.') : L('Bekor qilindi: vaqt boʻshadi, odam navbatga qaytdi.', 'Отменено: время свободно, человек снова в очереди.', 'Cancelled: the time is free again and they are back on the waitlist.')); RENDER.crm(v); }
+            catch (err) { toast(errMsg(err)); b.disabled = false; }
+          }));
+          const ed = v.querySelector('[data-cs-edit]');
+          if (ed) ed.addEventListener('click', () => {
+            const DAYN = [[1, T('Dushanba', 'Понедельник', 'Monday')], [2, T('Seshanba', 'Вторник', 'Tuesday')], [3, T('Chorshanba', 'Среда', 'Wednesday')], [4, T('Payshanba', 'Четверг', 'Thursday')], [5, T('Juma', 'Пятница', 'Friday')], [6, T('Shanba', 'Суббота', 'Saturday')], [7, T('Yakshanba', 'Воскресенье', 'Sunday')]];
+            const rng = r => `<span class="cs-rng"><input type="time" value="${esc(r[0])}" aria-label="From"><span>–</span><input type="time" value="${esc(r[1])}" aria-label="To"><button type="button" class="icon-btn" data-rx aria-label="Remove">${I('x')}</button></span>`;
+            const p = openDrawer(`${dHead(L('Mavjuda opaning vaqtlari', 'Часы Мавжуды опы', 'Mavjuda opa’s hours'), L('Har hafta takrorlanadi', 'Повторяются каждую неделю', 'Repeats every week'))}
+              <form id="cs-form">
+                <div class="row2"><label>${L('Vaqt zonasi', 'Часовой пояс', 'Time zone')}<select name="tz">${Object.keys(TZNAME).map(k => `<option value="${k}"${S.tz === k ? ' selected' : ''}>${TZNAME[k]()}</option>`).join('')}</select></label>
+                <label>${L('Bitta konsultatsiya', 'Одна консультация', 'One consultation')}<select name="minutes">${[30, 45, 60, 90].map(m => `<option value="${m}"${S.minutes === m ? ' selected' : ''}>${m} ${T('daq', 'мин', 'min')}</option>`).join('')}</select></label></div>
+                <div class="cs-days">${DAYN.map(([d, n]) => `<div class="cs-day" data-day="${d}"><b>${n}</b><div class="cs-rngs">${(S.week[d] || []).map(rng).join('')}</div><button type="button" class="link" data-radd>${I('plus')}${L('Vaqt qoʻshish', 'Добавить время', 'Add hours')}</button></div>`).join('')}</div>
+                <label>${L('Dam olish kunlari (vergul bilan, YYYY-MM-DD)', 'Выходные дни (через запятую, ГГГГ-ММ-ДД)', 'Days off (comma-separated, YYYY-MM-DD)')}<input name="off" value="${esc(S.off.join(', '))}" placeholder="2026-12-31, 2027-01-01"></label>
+                <p class="form-msg"></p>
+                <button class="btn btn-p" type="submit">${I('check')}${L('Saqlash', 'Сохранить', 'Save')}</button>
+              </form>`);
+            const f = p.querySelector('form');
+            f.addEventListener('click', e => {
+              const a = e.target.closest('[data-radd]'); if (a) a.previousElementSibling.insertAdjacentHTML('beforeend', rng(['14:00', '17:00']));
+              const x = e.target.closest('[data-rx]'); if (x) x.closest('.cs-rng').remove();
+            });
+            f.addEventListener('submit', async e => {
+              e.preventDefault(); const btn = f.querySelector('[type=submit]'); btn.disabled = true;
+              const week = {}; f.querySelectorAll('.cs-day').forEach(d => { week[d.dataset.day] = [...d.querySelectorAll('.cs-rng')].map(r => [...r.querySelectorAll('input')].map(i => i.value)).filter(r => r[0] && r[1] && r[0] < r[1]); });
+              const off = f.off.value.split(/[,\s]+/).map(x => x.trim()).filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x));
+              try { const r = await api('consult-settings', { body: { settings: { tz: f.tz.value, minutes: +f.minutes.value, week, off, link: S.link } } }); closeDrawer(); toast(L(`Saqlandi. Boʻsh vaqtlar: ${r.free.length}.`, `Сохранено. Свободных окон: ${r.free.length}.`, `Saved. ${r.free.length} free times in the next 3 weeks.`)); RENDER.crm(v); }
+              catch (err) { const m = f.querySelector('.form-msg'); m.innerHTML = errMsg(err); m.className = 'form-msg err'; btn.disabled = false; }
+            });
+          });
+        }
         if (GR) {
           const DAYS = [[1, T('Dushanba', 'Понедельник', 'Monday')], [2, T('Seshanba', 'Вторник', 'Tuesday')], [3, T('Chorshanba', 'Среда', 'Wednesday')], [4, T('Payshanba', 'Четверг', 'Thursday')], [5, T('Juma', 'Пятница', 'Friday')], [6, T('Shanba', 'Суббота', 'Saturday')], [7, T('Yakshanba', 'Воскресенье', 'Sunday')]];
           const row = x => `<div class="club-row grp-row"><select name="day" aria-label="Day">${DAYS.map(([n, t]) => `<option value="${n}"${x.day === n ? ' selected' : ''}>${t}</option>`).join('')}</select><input name="time" type="time" value="${esc(x.time)}" required aria-label="Time"><select name="min" aria-label="Minutes">${[45, 60, 90, 120].map(m => `<option value="${m}"${x.minutes === m ? ' selected' : ''}>${m} ${T('daq', 'мин', 'min')}</option>`).join('')}</select><button type="button" class="icon-btn" data-row-x aria-label="Remove">${I('x')}</button></div>`;
