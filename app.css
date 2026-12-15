@@ -881,3 +881,10 @@ button.link{background:none;border:0;padding:0;font:inherit;font-weight:600;curs
 .cs-free .pill input:checked+span{background:var(--garnet);border-color:var(--garnet);color:#fff}
 .cs-free .pill input:focus-visible+span{outline:2px solid var(--garnet);outline-offset:2px}
 @media (max-width:620px){.cs-day{grid-template-columns:1fr}.cs-day>.link{grid-column:1}}
+/* teachers' free times */
+.av-week{display:flex;flex-wrap:wrap;gap:8px 18px;margin:0;font-size:.92rem}
+.av-week b{font-weight:600;margin-right:4px}
+.tr-slots{margin:4px 0 14px}
+.tr-slots .callout{margin:0 0 10px}
+.tr-slots .pill small{display:block;font-size:.72rem;opacity:.7;text-align:center;margin-top:1px}
+.tr-slots .pill span{text-align:center;line-height:1.25}

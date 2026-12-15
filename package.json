@@ -2,6 +2,7 @@
   "name": "shifo-life",
   "private": true,
   "dependencies": {
-    "@netlify/blobs": "^11.1.0"
+    "@netlify/blobs": "^11.1.0",
+    "nodemailer": "^10.6.7"
   }
 }

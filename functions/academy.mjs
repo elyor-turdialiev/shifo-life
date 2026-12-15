@@ -62,8 +62,13 @@ const DEFAULT_PACKAGES = [
   { id: 'medical', name: 'Medical English', price: 300, parts: { teach: 8, speak: 2, mentor: 1 } },
   { id: 'intense', name: 'Medical English Intense', price: 360, parts: { teach: 12, speak: 3, mentor: 2 } },
   { id: 'program-3m', name: '3-Month Program', price: 990, months: 3, parts: { teach: 12, speak: -1, mentor: 1 } },
-  { id: 'club', name: 'Speaking Club membership', price: 59.99, parts: { teach: 0, speak: -1, mentor: 0 } }
+  { id: 'club', name: 'Speaking Club membership', price: 59.99, parts: { teach: 0, speak: -1, mentor: 0 } },
+  { id: 'sat', name: 'SAT Prep', price: 299, parts: { teach: 12, speak: 0, mentor: 0 } },   // 2 English + 1 Math lessons a week
+  // add-ons: paid on top of a month's package; their hours are added to that month
+  { id: 'extra-lesson', name: 'Add-on: extra lesson', price: 45, addon: true, parts: { teach: 1, speak: 0, mentor: 0 } },
+  { id: 'sat-test', name: 'Add-on: SAT practice test + review', price: 49, addon: true, parts: { teach: 1, speak: 0, mentor: 0 } }
 ];
+const ADDED = ['club', 'sat', 'extra-lesson', 'sat-test'];   // packages added after lists were first saved: shown until a list that knows them is saved
 const UNL = -1;
 /* the student funnel: website applications and leads added by hand */
 const STAGES = ['applied', 'reached', 'confirmed', 'trial', 'paid', 'scheduled', 'lost', 'waitlist'];   // waitlist: waiting for a consultation slot
@@ -77,7 +82,7 @@ const lengthOf = P => Math.min(12, Math.max(1, Math.round(+(P && P.months) || 1)
 function coverage(pkgs, payments) {
   const cover = {};
   payments.filter(p => p.pkg).slice().sort((a, b) => a.month.localeCompare(b.month)).forEach(pay => {
-    const P = pkgs.find(x => x.id === pay.pkg); const n = lengthOf(P);
+    const P = pkgs.find(x => x.id === pay.pkg); if (P && P.addon) return; const n = lengthOf(P);
     for (let i = 0; i < n; i++) { const m = addMonth(pay.month, i); if (!cover[m]) cover[m] = { pay, P, i, n }; }
   });
   return cover;
@@ -88,16 +93,17 @@ const r2 = n => Math.round(n * 100) / 100;
 const counted = l => l.status === 'taught' || l.status === 'late';
 const amountOf = l => (l.kind || 'teach') === 'mentor' ? 1 : (l.minutes || 60) / 60;
 function balance(pkgs, payments, schedule) {
-  const used = {}, cover = coverage(pkgs, payments), months = new Set(Object.keys(cover));
+  const used = {}, cover = coverage(pkgs, payments), months = new Set(Object.keys(cover)), extra = {};
+  payments.forEach(pay => { const A = pkgs.find(x => x.id === pay.pkg); if (!A || !A.addon) return; months.add(pay.month); const e = extra[pay.month] || (extra[pay.month] = { teach: 0, speak: 0, mentor: 0, names: [] }); PARTS.forEach(k => { e[k] += Math.max(0, +A.parts[k] || 0); }); e.names.push(A.name); });
   schedule.filter(l => counted(l) && !l.club && !l.trial).forEach(l => { const m = monthKey(l.start); months.add(m); const u = used[m] || (used[m] = { teach: 0, speak: 0, mentor: 0 }); u[l.kind || 'teach'] += amountOf(l); });
   const carry = { teach: 0, speak: 0, mentor: 0 }, out = [];
   [...months].sort().forEach(m => {
     const cv = cover[m], pay = cv && cv.pay, P = cv && cv.P;
-    const row = { month: m, pkg: P ? P.id : '', name: P ? P.name : '', status: pay ? pay.status : '', parts: {}, ...(cv && cv.n > 1 ? { part: cv.i + 1, of: cv.n, from: pay.month } : {}) };
+    const row = { month: m, pkg: P ? P.id : '', name: P ? P.name : '', status: pay ? pay.status : '', parts: {}, ...(cv && cv.n > 1 ? { part: cv.i + 1, of: cv.n, from: pay.month } : {}), ...(extra[m] ? { addons: extra[m].names } : {}) };
     PARTS.forEach(k => {
       const u = r2((used[m] || {})[k] || 0);
       if (P && +P.parts[k] === UNL) { row.parts[k] = { own: UNL, unl: true, carry: 0, used: u, left: null, over: 0 }; carry[k] = 0; return; }
-      const own = P ? +P.parts[k] || 0 : 0, c = carry[k];
+      const own = (P ? +P.parts[k] || 0 : 0) + ((extra[m] || {})[k] || 0), c = carry[k];
       const fromCarry = Math.min(c, u), fromOwn = u - fromCarry, ownLeft = Math.max(own - fromOwn, 0);
       row.parts[k] = { own, carry: r2(c), used: u, left: r2(ownLeft + c - fromCarry), over: r2(Math.max(fromOwn - own, 0)) };
       carry[k] = r2(ownLeft);
@@ -150,6 +156,49 @@ function consultFree(S, taken, now = Date.now()) {          // every start time 
   }
   return out.sort();
 }
+/* ---------- teachers' available times (trials are booked only into these) ----------
+   avail/<teacher id>  { tz, week: {1..7: [[from, to], …]}, off: [YYYY-MM-DD] } */
+const availClean = A0 => { const c = consultClean({ ...(A0 || {}), minutes: 30 }); return { tz: c.tz, week: c.week, off: c.off }; };
+// free starts (every 30 min) where a trial of `minutes` fits inside the teacher's hours and touches none of their lessons
+function trialFree(A, busy, minutes, now = Date.now()) {
+  const out = [], len = minutes * 6e4;
+  for (let k = 0; k <= 21; k++) {
+    const date = ymdIn(now + k * 864e5, A.tz);
+    if (A.off.includes(date)) continue;
+    const wd = ((new Date(date + 'T12:00:00Z').getUTCDay() + 6) % 7) + 1;
+    for (const [a, z] of A.week[wd] || []) {
+      const end = wallToUtc(date, z, A.tz);
+      for (let t = wallToUtc(date, a, A.tz); t + len <= end; t += 30 * 6e4) {
+        if (t <= now + 2 * 36e5 || busy.some(([x, y]) => t < y && t + len > x)) continue;
+        const iso = new Date(t).toISOString(); if (!out.includes(iso)) out.push(iso);
+      }
+    }
+  }
+  return out.sort();
+}
+/* ---------- email (trial lessons) ----------
+   Sent from a Shifo Gmail: Netlify environment variables GMAIL_USER and GMAIL_APP_PASSWORD (a Google app password).
+   Without them nothing is sent and the booking says so. Returns 'sent' | 'off' | 'failed'. */
+export async function sendMail({ to, subject, text, html, ics }) {
+  const user = process.env.GMAIL_USER, pass = process.env.GMAIL_APP_PASSWORD;
+  if (globalThis.__mailer) return globalThis.__mailer({ to, subject, text, html, ics });   // tests
+  if (!user || !pass || !to) return 'off';
+  try {
+    const { default: nodemailer } = await import('nodemailer');
+    const tr = nodemailer.createTransport({ host: 'smtp.gmail.com', port: 465, secure: true, auth: { user, pass } });
+    await tr.sendMail({ from: `Shifo Life <${user}>`, to, subject, text, html, ...(ics ? { icalEvent: { filename: 'shifo-trial.ics', method: 'PUBLISH', content: ics } } : {}) });
+    return 'sent';
+  } catch (e) { console.log('mail failed', String(e && e.message || e).slice(0, 200)); return 'failed'; }
+}
+const escH = x => String(x == null ? '' : x).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const whenIn = (iso, tz, loc) => new Intl.DateTimeFormat(loc, { timeZone: tz, weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso));
+const cityOf = tz => ({ 'Asia/Tashkent': 'Tashkent', 'America/New_York': 'New York', 'America/Chicago': 'Chicago', 'America/Los_Angeles': 'Los Angeles' }[tz] || tz);
+const icsOf = ({ id, start, minutes, title, link }) => {
+  const f = ms => new Date(ms).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Shifo Life//Trial//EN', 'METHOD:PUBLISH', 'BEGIN:VEVENT', `UID:${id}@shifolife.com`, `DTSTAMP:${f(Date.now())}`,
+    `DTSTART:${f(Date.parse(start))}`, `DTEND:${f(Date.parse(start) + minutes * 6e4)}`, `SUMMARY:${title}`, `LOCATION:${link}`, `DESCRIPTION:${title}\\n${link}`, `URL:${link}`, 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+};
+const mailBox = (lines, link, btn) => `<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.55;color:#2a1a1f;max-width:520px">${lines.map(l => `<p style="margin:0 0 12px">${l}</p>`).join('')}<p style="margin:18px 0"><a href="${escH(link)}" style="background:#7a1630;color:#fff;text-decoration:none;padding:12px 20px;border-radius:8px;display:inline-block;font-weight:bold">${btn}</a></p><p style="margin:0;color:#7a6a6f;font-size:13px">${escH(link)}</p><p style="margin:22px 0 0;color:#7a6a6f;font-size:13px">Shifo Life · shifolife.com</p></div>`;
 const wallToUtc = (date, time, tz) => { const [y, mo, d] = date.split('-').map(Number), [hh, mm] = time.split(':').map(Number), t0 = Date.UTC(y, mo - 1, d, hh, mm); return t0 - tzOff(t0 - tzOff(t0, tz), tz); };
 const WD = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 7 };
 /* the club's sessions that end after `from`, soonest first */
@@ -323,12 +372,26 @@ export default async (req) => {
   const getPkgs = async () => {
     const st = await store.get('crm/packages', { type: 'json' });
     if (!st) return DEFAULT_PACKAGES;
-    // a list saved before the Speaking Club membership existed shows it until the list is saved again
-    const withClub = list => list.some(p => p.id === 'club') ? list : list.concat(DEFAULT_PACKAGES.filter(p => p.id === 'club'));
-    if (Array.isArray(st)) return withClub(roundOld(st.some(p => p.id === 'program-3m') ? st : st.concat(DEFAULT_PACKAGES.filter(p => p.id === 'program-3m'))));
-    return st.list ? (st.club ? roundOld(st.list) : withClub(roundOld(st.list))) : DEFAULT_PACKAGES;
+    // a list saved before a package existed (Speaking Club, SAT) shows it until a list that knows it is saved
+    const withNew = (list, known) => list.concat(DEFAULT_PACKAGES.filter(p => ADDED.includes(p.id) && !known.includes(p.id) && !list.some(x => x.id === p.id)));
+    if (Array.isArray(st)) return withNew(roundOld(st.some(p => p.id === 'program-3m') ? st : st.concat(DEFAULT_PACKAGES.filter(p => p.id === 'program-3m'))), []);
+    return st.list ? withNew(roundOld(st.list), ADDED.filter(id => st[id] || (id === 'club' && st.club))) : DEFAULT_PACKAGES;
   };
   const getAssign = async () => (await store.get('crm/assign', { type: 'json' })) || {};
+  // [start, end] of every lesson this teacher has in the next 3 weeks, across all students (a group lesson once); `except`: a lead whose trial is being moved
+  const teacherBusy = async (tid, except) => {
+    const now = Date.now(), until = now + 23 * 864e5, out = [];
+    const { blobs } = await store.list({ prefix: 's/' });
+    const keys = blobs.map(x => x.key).filter(k => k.endsWith('/schedule'));
+    const lists = await Promise.all(keys.map(k => store.get(k, { type: 'json' })));
+    lists.forEach(list => (list || []).forEach(l => {
+      const t = Date.parse(l.start);
+      if (!l.teacher || l.teacher.id !== tid || !(t + (l.minutes || 60) * 6e4 > now && t < until) || l.status === 'cancelled') return;
+      if (except && l.trial && l.lead === except) return;
+      out.push([t, t + (l.minutes || 60) * 6e4]);
+    }));
+    return out;
+  };
   /* chat: one thread per student, shared by the student, their teacher and the admin team.
      s/<sid>/chat: the messages; chat/index: the last message of every thread (for the inbox);
      read marks: s/<sid>/chatread (the student), chat/read/<staff id> (each staff member) */
@@ -368,7 +431,7 @@ export default async (req) => {
     const [schedule, homework, payments] = await Promise.all([read(sid, 'schedule'), read(sid, 'homework'), read(sid, 'payments')]);
     const [pkgs, assign, rooms, timetable] = await Promise.all([getPkgs(), getAssign(), getRooms(), store.get(`s/${sid}/timetable`, { type: 'json' })]);
     const out = { schedule: schedule.map(l => withRoom(l, sid, assign, rooms)), homework, checks: (await store.get(`s/${sid}/checks`, { type: 'json' })) || {}, timetable: timetable || null,
-      balance: balance(pkgs, payments, schedule), packages: pkgs.map(p => ({ id: p.id, name: p.name, parts: p.parts, months: lengthOf(p), ...(me.money || !me.teacher ? { price: p.price } : {}) })),
+      balance: balance(pkgs, payments, schedule), packages: pkgs.map(p => ({ id: p.id, name: p.name, parts: p.parts, months: lengthOf(p), ...(p.addon ? { addon: true } : {}), ...(me.money || !me.teacher ? { price: p.price } : {}) })),
       teacher: assign[sid] || null };
     if (!me.teacher || me.money) out.payments = payments;   // students see their own; among staff: CEO, admin, account managers
     if (!me.teacher) {
@@ -464,9 +527,22 @@ export default async (req) => {
           clubOut = { next: clubTimes(club, now, 2), link: club.link, sessions: club.sessions, tz: club.tz, minutes: club.minutes, hosts: club.hosts, manage: !!me.manage,
             roster: await clubRoster(), past: past.map((x, i) => ({ ...x, present: (att[i] && att[i].present) || [], marked: !!att[i] })) };
         }
-        return json(200, { review, lessons: lessons.slice(0, 50), toMark: toMark.slice(0, 50), room: rooms[me.id] || '', self: me.id, club: clubOut });
+        return json(200, { review, lessons: lessons.slice(0, 50), toMark: toMark.slice(0, 50), room: rooms[me.id] || '', self: me.id, club: clubOut, avail: me.teacher ? availClean(await store.get(`avail/${me.id}`, { type: 'json' })) : null });
       }
 
+      if (action === 'avail') {                       // a teacher's weekly available times (own, or any for managers)
+        const tid = q.teacher && me.manage ? q.teacher : me.id;
+        if (!ID.test(tid || '') || (!me.manage && !me.teacher)) return fail(403, 'teacher');
+        return json(200, { teacher: tid, avail: availClean(await store.get(`avail/${tid}`, { type: 'json' })) });
+      }
+      if (action === 'trial-slots') {                 // free trial times for one teacher, minus everything they already teach
+        if (!me.manage) return fail(403, 'manager');
+        if (!ID.test(q.teacher || '')) return fail(400, 'teacher');
+        const raw = await store.get(`avail/${q.teacher}`, { type: 'json' }), A = availClean(raw);
+        const minutes = [30, 45, 60].includes(+q.minutes) ? +q.minutes : 45;
+        const busy = await teacherBusy(q.teacher, q.except || '');
+        return json(200, { tz: A.tz, has: Object.values(A.week).some(r => r.length), free: trialFree(A, busy, minutes), room: (await getRooms())[q.teacher] || '' });
+      }
       if (action === 'consults') {                   // Mavjuda opa's hours, her free times and booked consultations
         if (!me.money) return fail(403, 'manager');
         const S = consultClean(await store.get('consult/settings', { type: 'json' }));
@@ -518,7 +594,7 @@ export default async (req) => {
             if (!T.students.includes(sid)) T.students.push(sid);
           });
         }));
-        return json(200, { month, rows, packages: pkgs.map(p => ({ id: p.id, name: p.name, parts: p.parts, months: lengthOf(p), ...(me.money ? { price: p.price } : {}) })),
+        return json(200, { month, rows, packages: pkgs.map(p => ({ id: p.id, name: p.name, parts: p.parts, months: lengthOf(p), ...(p.addon ? { addon: true } : {}), ...(me.money ? { price: p.price } : {}) })),
           teachers: me.boss || me.limited ? Object.values(teachers) : [], hidden, ...(me.money ? { totals } : {}) });
       }
 
@@ -647,13 +723,14 @@ export default async (req) => {
 
     if (action === 'packages-save') {                 // CEO and admin edit the package list
       if (!me.boss) return fail(403, 'admin');
-      const list = (Array.isArray(b.packages) ? b.packages : []).slice(0, 12).map(p => ({
+      const list = (Array.isArray(b.packages) ? b.packages : []).slice(0, 20).map(p => ({
         id: /^[a-z0-9-]{2,30}$/.test(p.id || '') ? p.id : uid().slice(0, 8), name: str(p.name, 80),
         price: Math.max(0, Math.round((+p.price || 0) * 100) / 100), months: lengthOf(p),
-        parts: Object.fromEntries(PARTS.map(k => { const v = +((p.parts || {})[k]); return [k, v === UNL ? UNL : Math.max(0, Math.min(200, Math.round((v || 0) * 4) / 4))]; }))
+        parts: Object.fromEntries(PARTS.map(k => { const v = +((p.parts || {})[k]); return [k, v === UNL ? UNL : Math.max(0, Math.min(200, Math.round((v || 0) * 4) / 4))]; })),
+        ...(p.addon ? { addon: true, months: 1 } : {})
       })).filter(p => p.name);
       if (!list.length) return fail(400, 'packages');
-      await store.setJSON('crm/packages', { v: 2, club: true, list });
+      await store.setJSON('crm/packages', { v: 2, ...Object.fromEntries(ADDED.map(id => [id, true])), list });
       return json(200, { packages: list });
     }
 
@@ -700,6 +777,13 @@ export default async (req) => {
        Someone signing in later with this email keeps this student record (see the top of the handler). */
     /* Book trial: after the call, one click makes the student's account (login invite), assigns the teacher and puts
        the free trial lesson in their timetable, where they join it with the teacher's class link. The lead moves to Confirmed. */
+    if (action === 'avail-save') {                   // teachers set their own times; managers can set anyone's
+      const tid = b.teacher && me.manage ? b.teacher : me.id;
+      if (!ID.test(tid || '') || (!me.manage && !me.teacher)) return fail(403, 'teacher');
+      const A = availClean(b.avail);
+      await store.setJSON(`avail/${tid}`, { ...A, updated: new Date().toISOString(), by: me.name || me.email });
+      return json(200, { teacher: tid, avail: A });
+    }
     if (action === 'consult-settings') {
       if (!me.manage) return fail(403, 'manager');
       const S = consultClean(b.settings);
@@ -751,6 +835,9 @@ export default async (req) => {
       }
       return json(200, { ok: true });
     }
+    /* Book trial: after the call, one click puts the free trial into one of the teacher's available times.
+       No login for the student: the student and the teacher both get an email with the time and the teacher's class link;
+       the teacher starts the class from the website, the student just opens the link. The lead moves to Confirmed. */
     if (action === 'trial-book') {
       if (!me.manage) return fail(403, 'manager');
       const E = b.trial || {}, now = new Date().toISOString(), by = me.name || me.email;
@@ -758,39 +845,53 @@ export default async (req) => {
       if (!name) return fail(400, 'name');
       if (!/^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/.test(email)) return fail(400, 'email');
       if (!E.teacher || !ID.test(E.teacher.id || '')) return fail(400, 'teacher');
-      const tz = GROUP_TZ.includes(E.tz) ? E.tz : 'Asia/Tashkent';
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(E.date || '') || !/^([01]\d|2[0-3]):[0-5]\d$/.test(E.time || '')) return fail(400, 'start');
-      const startMs = wallToUtc(E.date, E.time, tz);
-      if (!(startMs > Date.now() - 36e5)) return fail(400, 'past');
+      const rooms = await getRooms(), room = rooms[E.teacher.id] || '';
+      if (!room) return fail(400, 'no_room');
+      const leadId = E.lead && /^[A-Za-z0-9-]{6,64}$/.test(E.lead) ? E.lead : '';
+      const minutes = [30, 45, 60].includes(+E.minutes) ? +E.minutes : 45;
+      const A = availClean(await store.get(`avail/${E.teacher.id}`, { type: 'json' }));
+      const start = String(E.start || '');
+      if (!trialFree(A, await teacherBusy(E.teacher.id, leadId), minutes).includes(start)) return fail(409, 'slot_taken');
+      const tz = GROUP_TZ.includes(E.tz) ? E.tz : 'America/New_York';   // the student's city, for their email
       const level = ['b1', 'b2', 'c1'].includes(E.level) ? E.level : '';
       const people = (await store.get('crm/people', { type: 'json' })) || {};
       if (Object.values(people).some(p => p && p.kind === 'teacher' && String(p.email || '').toLowerCase() === email)) return fail(409, 'teacher_email');
+      const tPerson = people[E.teacher.id] || Object.values(people).find(p => p && p.kind === 'teacher' && p.id === E.teacher.id);
+      const tEmail = (tPerson && tPerson.email) || (/^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/.test(E.teacher.email || '') ? String(E.teacher.email).toLowerCase() : '');
       const old = Object.values(people).find(p => p && p.kind !== 'teacher' && String(p.email || '').trim().toLowerCase() === email) || null;
       const id = old ? old.id : 'p-' + uid();
       const person = { ...(old || {}), id, kind: 'student', name, phone: str(E.phone, 40) || (old && old.phone) || '', email, level: level || (old && old.level) || '',
         since: (old && old.since) || now.slice(0, 10), note: old ? old.note || '' : '', active: true, at: now, by, ...(old && !old.trialOnly ? {} : { trialOnly: true }) };
       people[id] = person; await store.setJSON('crm/people', people);
       const teacher = { id: E.teacher.id, name: str(E.teacher.name, 100) };
-      const A = await getAssign(); A[id] = teacher; await store.setJSON('crm/assign', A);
-      const leadId = E.lead && /^[A-Za-z0-9-]{6,64}$/.test(E.lead) ? E.lead : '';
+      const AS = await getAssign(); AS[id] = teacher; await store.setJSON('crm/assign', AS);
       const list = (await read(id, 'schedule')).filter(l => !(l.trial && (!l.status || l.status === 'planned')));   // booking again moves the trial
-      const lesson = { id: uid(), start: new Date(startMs).toISOString(), minutes: [30, 45, 60].includes(+E.minutes) ? +E.minutes : 60, title: 'Trial lesson', link: '', note: '',
-        kind: 'teach', status: 'planned', teacher, trial: true, lead: leadId };
+      const lesson = { id: uid(), start, minutes, title: 'Trial lesson', link: '', note: '', kind: 'teach', status: 'planned', teacher, trial: true, lead: leadId };
       await write(id, 'schedule', list.concat(lesson).sort((x, y) => Date.parse(x.start) - Date.parse(y.start)));
       let lead = null;
       if (leadId) {
         lead = leadOut(await store.get(`leads/${leadId}`, { type: 'json' }));
         if (lead) {
-          const when = `${E.date} ${E.time} ${tz.split('/').pop().replace('_', ' ')}`;
-          lead.history = (lead.history || []).concat({ at: now, by, ...(lead.stage !== 'confirmed' ? { from: lead.stage, to: 'confirmed' } : {}), note: `Trial booked: ${when} with ${teacher.name}` }).slice(-100);
-          Object.assign(lead, { stage: 'confirmed', follow: lesson.start.slice(0, 10), updated: now, student: id, email: lead.email || email, trial: { start: lesson.start, teacher } });
+          lead.history = (lead.history || []).concat({ at: now, by, ...(lead.stage !== 'confirmed' ? { from: lead.stage, to: 'confirmed' } : {}), note: `Trial booked: ${whenIn(start, A.tz, 'en-GB')} ${cityOf(A.tz)} time with ${teacher.name}` }).slice(-100);
+          Object.assign(lead, { stage: 'confirmed', follow: start.slice(0, 10), updated: now, student: id, email: lead.email || email, trial: { start, teacher, minutes } });
           await store.setJSON(`leads/${lead.id}`, lead);
         }
       }
-      const rooms = await getRooms();
-      let invite = { sent: false, exists: false, why: 'off' };
-      if (E.invite) invite = await identityInvite(email, ['student'].concat(person.level ? [person.level] : [])).catch(() => ({ sent: false, exists: false, why: 'invite_failed' }));
-      return json(200, { person, lesson, lead, invite, room: rooms[teacher.id] || '' });
+      // the two emails (sent only when Booking is clicked: Maftuna's click is the approval)
+      const first = name.split(' ')[0], ics = icsOf({ id: lesson.id, start, minutes, title: 'Shifo Life trial lesson', link: room });
+      const sWhenUz = whenIn(start, tz, 'uz-Latn-UZ'), sWhenEn = whenIn(start, tz, 'en-GB'), city = cityOf(tz);
+      const student = await sendMail({ to: email, ics,
+        subject: `Shifo Life: sinov darsingiz / your trial lesson — ${sWhenEn}`,
+        text: `Assalomu alaykum, ${first}!\nSinov darsingiz: ${sWhenUz} (${city} vaqti), ${minutes} daqiqa, oʻqituvchi: ${teacher.name}.\nDars vaqtida shu havolani oching: ${room}\n\nHello ${first}! Your free trial lesson: ${sWhenEn} (${city} time), ${minutes} min, with ${teacher.name}.\nAt the time of the lesson, open this link: ${room}\n\nShifo Life`,
+        html: mailBox([`Assalomu alaykum, ${escH(first)}!`, `Sinov darsingiz: <b>${escH(sWhenUz)}</b> (${city} vaqti), ${minutes} daqiqa. Oʻqituvchi: <b>${escH(teacher.name)}</b>.`, `Dars vaqtida pastdagi tugmani bosing. Roʻyxatdan oʻtish shart emas.`,
+          `Hello ${escH(first)}! Your free trial lesson is on <b>${escH(sWhenEn)}</b> (${city} time), ${minutes} min, with <b>${escH(teacher.name)}</b>. At lesson time, just click the button. No account needed.`], room, 'Darsga kirish · Join the lesson') });
+      const tWhen = whenIn(start, A.tz, 'uz-Latn-UZ'), tWhenEn = whenIn(start, A.tz, 'en-GB'), tCity = cityOf(A.tz);
+      const teacherMail = tEmail ? await sendMail({ to: tEmail, ics,
+        subject: `Sinov darsi / Trial lesson: ${name} — ${tWhenEn}`,
+        text: `Yangi sinov darsi: ${name}, ${tWhen} (${tCity} vaqti), ${minutes} daqiqa.\nSaytdan boshlang: shifolife.com → Kirish → Jadval → Darsni boshlash.\nNew trial lesson: ${name}, ${tWhenEn} (${tCity} time), ${minutes} min. Start it from shifolife.com → Schedule → Start class.\nTalaba shu havoladan kiradi / The student joins through: ${room}`,
+        html: mailBox([`Yangi sinov darsi: <b>${escH(name)}</b>, <b>${escH(tWhen)}</b> (${tCity} vaqti), ${minutes} daqiqa.`, `Saytdan boshlang: Jadval → <b>Darsni boshlash</b>. Talaba sizning havolangiz orqali kiradi.`,
+          `New trial lesson: <b>${escH(name)}</b>, <b>${escH(tWhenEn)}</b> (${tCity} time), ${minutes} min. Start it from the website: Schedule → <b>Start class</b>. The student joins through your link.`], 'https://shifolife.com/login.html', 'Saytni ochish · Open the website') }) : 'off';
+      return json(200, { person, lesson, lead, room, mail: { student, teacher: teacherMail, teacherEmail: tEmail } });
     }
 
     if (action === 'enrol') {
@@ -812,6 +913,7 @@ export default async (req) => {
       const pkgs = await getPkgs(), P = pkgs.find(x => x.id === E.pkg);
       if (P) {
         const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(E.month || '') ? E.month : now.slice(0, 7);
+        if (P.addon) return fail(400, 'addon_first');
         const status = ['paid', 'partial', 'due', 'overdue'].includes(E.status) ? E.status : 'paid';
         const list = await read(id, 'payments');
         const mine = new Set(Array.from({ length: lengthOf(P) }, (_, i) => addMonth(month, i)));
@@ -1063,7 +1165,7 @@ export default async (req) => {
       if (!['paid', 'partial', 'due', 'overdue'].includes(p.status)) return fail(400, 'status');
       const pkgs = await getPkgs();
       const pkg = pkgs.some(x => x.id === p.pkg) ? p.pkg : '';
-      if (pkg) {                                       // one package per month: a 3-month package takes 3 months
+      if (pkg && !pkgs.find(x => x.id === pkg).addon) {   // one package per month (add-ons stack on top): a 3-month package takes 3 months
         const mine = new Set(Array.from({ length: lengthOf(pkgs.find(x => x.id === pkg)) }, (_, i) => addMonth(p.month, i)));
         const other = coverage(pkgs, list.filter(x => x.id !== p.id));
         if (Object.keys(other).some(m => mine.has(m))) return fail(409, 'month_taken');

@@ -393,6 +393,9 @@
   }
   const ERRS = {
     teacher: L('Oʻqituvchini tanlang.', 'Выберите преподавателя.', 'Choose a teacher.'),
+    start: L('Boʻsh vaqtni tanlang.', 'Выберите свободное время.', 'Pick a free time.'),
+    no_room: L('Oʻqituvchining dars havolasini qoʻying.', 'Добавьте ссылку преподавателя на урок.', 'Add the teacher’s class link.'),
+    addon_first: L('Add-on oylik paketga qoʻshiladi: avval paketni tanlang.', 'Доп. услуга добавляется к пакету месяца: сначала выберите пакет.', 'An add-on goes on top of a month’s package: pick the package first.'),
     unpaid: L('Avval toʻlov olinganini belgilang.', 'Сначала отметьте, что оплата получена.', 'Tick that the consultation is paid first.'),
     slot_taken: L('Bu vaqt band boʻlib qoldi. Boshqasini tanlang.', 'Это время уже заняли. Выберите другое.', 'That time was just taken. Pick another.'),
     past: L('Bu vaqt oʻtib ketgan: sana va vaqtni tekshiring.', 'Это время уже прошло: проверьте дату и время.', 'That time has passed: check the date and time.'),
@@ -491,7 +494,7 @@
   const packageCard = (bal, title) => {
     const m = (bal || []).find(x => x.month === curMonth());
     if (!m) return `<div class="card pkg"><div class="card-h"><h3>${title}</h3></div><p class="muted">${L('Bu oy uchun paket yoʻq.', 'На этот месяц пакета нет.', 'No package for this month.')}</p></div>`;
-    return `<div class="card pkg"><div class="card-h"><h3>${title}</h3><span class="tag rose">${m.name ? esc(m.name) : L('Paketsiz', 'Без пакета', 'No package')} · ${monthFmt(m.month)}${m.of ? ` · ${L(`${m.part}/${m.of}-oy`, `месяц ${m.part} из ${m.of}`, `month ${m.part} of ${m.of}`)}` : ''}</span></div>
+    return `<div class="card pkg"><div class="card-h"><h3>${title}</h3><span class="tag rose">${m.name ? esc(m.name) : L('Paketsiz', 'Без пакета', 'No package')}${m.addons ? ' + ' + m.addons.map(a => esc(a.replace(/^Add-on: /, ''))).join(', ') : ''} · ${monthFmt(m.month)}${m.of ? ` · ${L(`${m.part}/${m.of}-oy`, `месяц ${m.part} из ${m.of}`, `month ${m.part} of ${m.of}`)}` : ''}</span></div>
       <div class="pbars">${['teach', 'speak', 'mentor'].map(k => partBar(k, m.parts[k])).join('')}</div></div>`;
   };
   /* Next lesson: one card with a live countdown and the Start (teacher) / Join (student) button */
@@ -1115,6 +1118,15 @@
           <div class="card"><div class="card-h"><h3>${L('Tekshirish kerak', 'Ждут проверки', 'To review')}</h3><a class="link" href="#review">${L('Hammasi', 'Все', 'See all')}${I('arrow')}</a></div>
             ${waiting.length ? waiting.slice(0, 4).map(h => `<div class="hwi slim"><span class="avatar sm">${esc(initials(who(h.student) || '?'))}</span><div><b>${esc(h.title)}</b><span class="meta">${esc(who(h.student))} · ${dayFmt(new Date(h.submission.at))}</span></div><button type="button" class="btn btn-p btn-sm" data-rv="${esc(h.student)}|${esc(h.id)}">${L('Tekshirish', 'Проверить', 'Review')}</button></div>`).join('') : `<p class="muted">${L('Hammasi tekshirildi.', 'Всё проверено.', 'All caught up.')}</p>`}</div>
         </div>`;
+        /* the teacher's own available times: trial lessons are booked only into them */
+        if (board.avail) {
+          const A = board.avail, DN = [T('Du', 'Пн', 'Mon'), T('Se', 'Вт', 'Tue'), T('Ch', 'Ср', 'Wed'), T('Pa', 'Чт', 'Thu'), T('Ju', 'Пт', 'Fri'), T('Sh', 'Сб', 'Sat'), T('Ya', 'Вс', 'Sun')];
+          const has = Object.values(A.week).some(r => r.length);
+          v.querySelector('.ov-pair').insertAdjacentHTML('beforebegin', `<div class="card av-card" style="margin-top:18px"><div class="card-h"><h3>${I('calendar')}${L('Sinov darslari uchun boʻsh vaqtim', 'Моё свободное время для пробных', 'My free times for trial lessons')} <span class="muted">(${TZNAME[A.tz] ? TZNAME[A.tz]() : esc(A.tz)})</span></h3><button type="button" class="btn ${has ? 'btn-s' : 'btn-p'} btn-sm" data-av-mine>${I('edit')}${has ? L('Oʻzgartirish', 'Изменить', 'Edit') : L('Kiritish', 'Указать', 'Set my times')}</button></div>
+            ${has ? `<p class="av-week">${[1, 2, 3, 4, 5, 6, 7].filter(d => A.week[d].length).map(d => `<span><b>${DN[d - 1]}</b> ${A.week[d].map(r => r.join('–')).join(', ')}</span>`).join('')}</p>`
+            : `<p class="muted" style="margin:0">${L('Hali kiritilmagan. Haftalik boʻsh vaqtingizni bir marta kiriting: Maftuna sinov darslarini faqat shu vaqtlarga yozadi.', 'Ещё не указано. Укажите один раз свободное время на неделю: Мафтуна будет ставить пробные только в эти часы.', 'Not set yet. Enter your weekly free times once: Maftuna books trial lessons only into them.')}</p>`}</div>`);
+          v.querySelector('[data-av-mine]').addEventListener('click', () => availEditor(board.self, name, A, () => { board = null; rerender('overview'); }));
+        }
         /* Speaking club: hosts and managers see the sessions, mark who came, managers change the settings */
         const C = board.club;
         if (C) {
@@ -1331,7 +1343,7 @@
       const REACH = { telegram: 'Telegram', whatsapp: 'WhatsApp', call: T('Qoʻngʻiroq', 'Звонок', 'Phone call'), email: 'Email' };
       const detailRows = ld => Object.entries(DET).filter(([k]) => ld.details && ld.details[k]).map(([k, [lbl, vals]]) => `<div><dt>${lbl}</dt><dd>${esc(vals[ld.details[k]] || ld.details[k])}</dd></div>`).join('')
         + (ld.contact ? `<div><dt>${L('Aloqa', 'Связь', 'Reach by')}</dt><dd>${esc(REACH[ld.contact] || ld.contact)}</dd></div>` : '');
-      const SUB = { 'academy-general': 'General English', 'academy-medical': 'Medical English', 'academy-intense': 'Medical English Intense', 'academy-3m': '3-Month Program', 'academy-club': 'Speaking Club', 'media-guest': T('Podkast mehmoni', 'Гость подкаста', 'Podcast guest') };
+      const SUB = { 'academy-general': 'General English', 'academy-medical': 'Medical English', 'academy-intense': 'Medical English Intense', 'academy-3m': '3-Month Program', 'academy-sat': 'SAT Prep', 'academy-club': 'Speaking Club', 'media-guest': T('Podkast mehmoni', 'Гость подкаста', 'Podcast guest') };
       const groupOf = v => Object.keys(GROUPS).find(g => String(v || '').startsWith(g)) || 'other';
       const interestTxt = v => v ? (GROUPS[v] || (GROUPS[groupOf(v)] ? `${GROUPS[groupOf(v)].replace('Shifo ', '')} · ${SUB[v] || v.split('-').slice(1).join(' ')}` : v)) : '—';
       const SRC = { website: L('Sayt', 'Сайт', 'Website'), instagram: 'Instagram', telegram: 'Telegram', phone: L('Qoʻngʻiroq', 'Звонок', 'Phone call'), referral: L('Tavsiya', 'Рекомендация', 'Referral'), other: L('Boshqa', 'Другое', 'Other') };
@@ -1499,58 +1511,111 @@
       // Book trial: from the first call until the trial is given (Confirmed with a trial booked can move it)
       const canTrial = ld => isAcademy(ld) && (['applied', 'reached', 'waitlist'].includes(ld.stage) || (ld.stage === 'confirmed' && !!ld.trial));
       const TRIAL_TZ = [['America/New_York', 'New York'], ['America/Chicago', 'Chicago'], ['America/Los_Angeles', 'Los Angeles'], ['Asia/Tashkent', T('Toshkent', 'Ташкент', 'Tashkent')]];
+      /* a teacher's weekly available times (trials are booked only into them) */
+      const availEditor = (tid, tname, A, onSaved) => {
+        const DAYN = [[1, T('Dushanba', 'Понедельник', 'Monday')], [2, T('Seshanba', 'Вторник', 'Tuesday')], [3, T('Chorshanba', 'Среда', 'Wednesday')], [4, T('Payshanba', 'Четверг', 'Thursday')], [5, T('Juma', 'Пятница', 'Friday')], [6, T('Shanba', 'Суббота', 'Saturday')], [7, T('Yakshanba', 'Воскресенье', 'Sunday')]];
+        const rng = r => `<span class="cs-rng"><input type="time" value="${esc(r[0])}" aria-label="From"><span>–</span><input type="time" value="${esc(r[1])}" aria-label="To"><button type="button" class="icon-btn" data-rx aria-label="Remove">${I('x')}</button></span>`;
+        const p = openDrawer(`${dHead(L('Boʻsh vaqtlar', 'Свободное время', 'Available times'), esc(tname || ''))}
+          <form id="avail-form">
+            <p class="muted" style="margin:0 0 14px">${L('Har hafta takrorlanadi. Sinov darslari faqat shu vaqtlarga yoziladi; band darslaringiz avtomatik chiqarib tashlanadi.', 'Повторяется каждую неделю. Пробные уроки ставятся только в эти часы; ваши занятые уроки исключаются сами.', 'Repeats every week. Trial lessons are booked only into these times; lessons you already have are left out automatically.')}</p>
+            <label>${L('Vaqt zonasi', 'Часовой пояс', 'Time zone')}<select name="tz">${Object.keys(TZNAME).map(k => `<option value="${k}"${A.tz === k ? ' selected' : ''}>${TZNAME[k]()}</option>`).join('')}</select></label>
+            <div class="cs-days">${DAYN.map(([d, nm]) => `<div class="cs-day" data-day="${d}"><b>${nm}</b><div class="cs-rngs">${(A.week[d] || []).map(rng).join('')}</div><button type="button" class="link" data-radd>${I('plus')}${L('Vaqt qoʻshish', 'Добавить время', 'Add hours')}</button></div>`).join('')}</div>
+            <label>${L('Dam olish kunlari (vergul bilan, YYYY-MM-DD)', 'Выходные дни (через запятую, ГГГГ-ММ-ДД)', 'Days off (comma-separated, YYYY-MM-DD)')}<input name="off" value="${esc((A.off || []).join(', '))}" placeholder="2026-12-31, 2027-01-01"></label>
+            <p class="form-msg"></p>
+            <button class="btn btn-p" type="submit">${I('check')}${L('Saqlash', 'Сохранить', 'Save')}</button>
+          </form>`);
+        const f = p.querySelector('form');
+        f.addEventListener('click', e => {
+          const a = e.target.closest('[data-radd]'); if (a) a.previousElementSibling.insertAdjacentHTML('beforeend', rng(['14:00', '18:00']));
+          const x = e.target.closest('[data-rx]'); if (x) x.closest('.cs-rng').remove();
+        });
+        f.addEventListener('submit', async e => {
+          e.preventDefault(); const btn = f.querySelector('[type=submit]'); btn.disabled = true;
+          const week = {}; f.querySelectorAll('.cs-day').forEach(d => { week[d.dataset.day] = [...d.querySelectorAll('.cs-rng')].map(r => [...r.querySelectorAll('input')].map(i => i.value)).filter(r => r[0] && r[1] && r[0] < r[1]); });
+          const off = f.off.value.split(/[,\s]+/).map(x => x.trim()).filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x));
+          try { const r = await api('avail-save', { body: { teacher: tid, avail: { tz: f.tz.value, week, off } } }); closeDrawer(); toast(L('Saqlandi.', 'Сохранено.', 'Saved.')); if (onSaved) onSaved(r.avail); }
+          catch (err) { const m = f.querySelector('.form-msg'); m.innerHTML = errMsg(err); m.className = 'form-msg err'; btn.disabled = false; }
+        });
+      };
+      /* Book trial: a free time of the teacher; the student and the teacher get an email with the class link (no login) */
       const trialForm = async (ld, v) => {
         try { await getRoster(); } catch (e) { toast(errMsg(e)); return; }
         const det = ld.details || {}, lv = ['b1', 'b2', 'c1'].includes(det.level) ? det.level : '', pref = det.time && DET.time[1][det.time];
-        const tomorrow = new Date(Date.now() + 864e5), dflt = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}`;
+        const t0 = ld.trial && ld.trial.teacher ? ld.trial.teacher.id : '';
         const p = openDrawer(`${dHead(ld.trial ? L('Sinov vaqtini oʻzgartirish', 'Изменить время пробного', 'Change trial time') : L('Sinovga yozish', 'Записать на пробный', 'Book trial'), esc(ld.name || ''))}
           <form id="trial-form">
-            <p class="muted" style="margin:0 0 14px">${L('Bitta bosish: hisob ochiladi, kirish taklifi yuboriladi, sinov darsi oʻqituvchi havolasi bilan jadvalga tushadi. Talaba sinovga oʻz sahifasidan kiradi.', 'Одно нажатие: создаётся аккаунт, уходит приглашение для входа, пробный урок со ссылкой преподавателя появляется в расписании. Студент заходит на урок из своего кабинета.', 'One click: the account is made, the login invite goes out, and the trial goes into their timetable with the teacher’s class link. They join it from their own page.')}</p>
+            <p class="muted" style="margin:0 0 14px">${L('Talaba va oʻqituvchiga vaqt va dars havolasi bilan email boradi. Talabaga login kerak emas: u emaildagi havoladan kiradi, oʻqituvchi darsni saytdan boshlaydi.', 'Студент и преподаватель получат email со временем и ссылкой на урок. Студенту не нужен вход: он заходит по ссылке из письма, преподаватель начинает урок на сайте.', 'The student and the teacher get an email with the time and the class link. The student needs no login: they join from the link in the email, and the teacher starts the class from the website.')}</p>
             <label>${L('Ism familiya', 'Имя и фамилия', 'Full name')}<input name="name" maxlength="100" required value="${esc(ld.name || '')}"></label>
             <div class="row2"><label>Email<input name="email" type="email" maxlength="120" required value="${esc(ld.email || '')}" placeholder="name@example.com"></label>
             <label>${L('Telefon', 'Телефон', 'Phone')}<input name="phone" maxlength="40" value="${esc(ld.phone || '')}"></label></div>
-            <div class="row2"><label>${L('Oʻqituvchi', 'Преподаватель', 'Teacher')}<select name="teacher" required><option value="">${T('— Tanlang', '— Выберите', '— Choose')}</option>${staffList.map(t => `<option value="${esc(t.id)}"${ld.trial && ld.trial.teacher && ld.trial.teacher.id === t.id ? ' selected' : ''}>${esc(t.name || t.email)}</option>`).join('')}</select></label>
-            <label>${L('Daraja', 'Уровень', 'Level')}<select name="level"><option value="">—</option>${['b1', 'b2', 'c1'].map(l => `<option value="${l}"${lv === l ? ' selected' : ''}>${l.toUpperCase()}</option>`).join('')}</select></label></div>
-            <div class="row2"><label>${L('Sana', 'Дата', 'Date')}<input name="date" type="date" required value="${dflt}"></label>
-            <label>${L('Vaqt', 'Время', 'Time')}<input name="time" type="time" required value="10:00"></label></div>
-            <div class="row2"><label>${L('Vaqt qaysi shaharda', 'Время по городу', 'Time is in')}<select name="tz">${TRIAL_TZ.map(([k, t]) => `<option value="${k}">${esc(t)}</option>`).join('')}</select></label>
-            <label>${L('Davomiyligi', 'Длительность', 'Length')}<select name="minutes">${[30, 45, 60].map(m => `<option value="${m}"${m === 45 ? ' selected' : ''}>${m} ${T('daq', 'мин', 'min')}</option>`).join('')}</select></label></div>
+            <div class="row2"><label>${L('Oʻqituvchi', 'Преподаватель', 'Teacher')}<select name="teacher" required><option value="">${T('— Tanlang', '— Выберите', '— Choose')}</option>${staffList.map(t => `<option value="${esc(t.id)}"${t0 === t.id ? ' selected' : ''}>${esc(t.name || t.email)}</option>`).join('')}</select></label>
+            <label>${L('Davomiyligi', 'Длительность', 'Length')}<select name="minutes">${[30, 45, 60].map(m => `<option value="${m}"${m === ((ld.trial && ld.trial.minutes) || 45) ? ' selected' : ''}>${m} ${T('daq', 'мин', 'min')}</option>`).join('')}</select></label></div>
+            <div class="row2"><label>${L('Talaba qaysi shaharda', 'Город студента', 'Student’s city')}<select name="tz">${TRIAL_TZ.map(([k, t]) => `<option value="${k}">${esc(t)}</option>`).join('')}</select></label>
+            <label>${L('Level', 'Уровень', 'Level')}<select name="level"><option value="">—</option>${['b1', 'b2', 'c1'].map(l => `<option value="${l}"${lv === l ? ' selected' : ''}>${l.toUpperCase()}</option>`).join('')}</select></label></div>
+            <div data-slots class="tr-slots"><p class="muted">${L('Avval oʻqituvchini tanlang: uning boʻsh vaqtlari chiqadi.', 'Сначала выберите преподавателя: появится его свободное время.', 'Choose a teacher first: their free times appear here.')}</p></div>
             ${pref ? `<p class="muted enrol-next">${L('Formada tanlagan vaqti', 'Удобное время из формы', 'Time they chose on the form')}: <b>${esc(pref)}</b></p>` : ''}
-            <label>${L('Oʻqituvchining dars havolasi', 'Ссылка преподавателя на урок', 'Teacher’s class link')}<input name="link" type="url" inputmode="url" maxlength="500" placeholder="https://zoom.us/j/…"></label>
+            <p class="muted enrol-next" data-their></p>
+            <label>${L('Oʻqituvchining dars havolasi', 'Ссылка преподавателя на урок', 'Teacher’s class link')}<input name="link" type="url" inputmode="url" maxlength="500" required placeholder="https://meet.google.com/…"></label>
             <p class="muted enrol-next" data-nolink hidden>${L('Bu oʻqituvchida hali havola yoʻq: qoʻying, u keyingi darslar uchun ham saqlanadi.', 'У этого преподавателя ещё нет ссылки: добавьте её, она сохранится и для следующих уроков.', 'This teacher has no class link yet: add it here and it is kept for their other lessons too.')}</p>
-            <label class="check enrol-inv"><input type="checkbox" name="invite"${ld.student ? '' : ' checked'}><span>${ld.student ? L('Kirish taklifini qayta yuborish:', 'Отправить приглашение ещё раз:', 'Send the login invite again to') : L('Kirish taklifini hozir yuborish:', 'Отправить приглашение для входа сейчас:', 'Send the login invite now to')} <b data-inv-to>${esc(ld.email || '')}</b></span></label>
             <p class="form-msg"></p>
             <button class="btn btn-p" type="submit">${I('video')}${ld.trial ? L('Vaqtni saqlash', 'Сохранить время', 'Save the new time') : L('Sinovga yozish', 'Записать на пробный', 'Book trial')}</button>
           </form>`);
-        const f = p.querySelector('form'), nl = f.querySelector('[data-nolink]');
-        const syncLink = () => { const r = roomsMap[f.teacher.value] || ''; f.link.value = r; nl.hidden = !f.teacher.value || !!r; };
-        f.teacher.addEventListener('change', syncLink); syncLink();
-        f.link.addEventListener('input', () => { nl.hidden = !f.teacher.value || !!f.link.value.trim(); });
-        f.email.addEventListener('input', () => { f.querySelector('[data-inv-to]').textContent = f.email.value.trim(); });
+        const f = p.querySelector('form'), nl = f.querySelector('[data-nolink]'), box = f.querySelector('[data-slots]'), their = f.querySelector('[data-their]');
+        let SL = null;
+        const theirTimes = () => { const tz = f.tz.value, cn = TRIAL_TZ.find(x => x[0] === tz)[1]; f.querySelectorAll('[data-their-t]').forEach(el => { el.textContent = tz === (SL && SL.tz) ? '' : `${new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(el.dataset.theirT))} ${cn.split(' ').map(w => w[0]).join('')}`; }); };
+        const showTheir = () => { const c = f.querySelector('input[name=start]:checked'); their.innerHTML = c ? `${T('Talaba vaqti', 'Время студента', 'Their time')}: ${dayFmt(inTz(c.value, f.tz.value))}, ${timeFmt(inTz(c.value, f.tz.value))} (${TRIAL_TZ.find(x => x[0] === f.tz.value)[1]})` : ''; };
+        const loadSlots = async () => {
+          const tid = f.teacher.value; their.textContent = '';
+          if (!tid) { box.innerHTML = `<p class="muted">${L('Avval oʻqituvchini tanlang: uning boʻsh vaqtlari chiqadi.', 'Сначала выберите преподавателя: появится его свободное время.', 'Choose a teacher first: their free times appear here.')}</p>`; return; }
+          box.innerHTML = `<p class="muted">${L('Yuklanmoqda…', 'Загрузка…', 'Loading…')}</p>`;
+          try { SL = await api('trial-slots', { params: { teacher: tid, minutes: f.minutes.value, except: ld.id } }); } catch (e) { box.innerHTML = errMsg(e); return; }
+          if (!f.link.value || f.link.dataset.auto === '1') { f.link.value = SL.room || roomsMap[tid] || ''; f.link.dataset.auto = '1'; }
+          nl.hidden = !!f.link.value;
+          const tn = (staffList.find(x => x.id === tid) || {}).name || '';
+          if (!SL.has || !SL.free.length) {
+            box.innerHTML = `<p class="callout">${I('alert')}<span>${!SL.has ? L(`${esc(tn)} hali boʻsh vaqtlarini kiritmagan.`, `${esc(tn)} ещё не указал(а) свободное время.`, `${esc(tn)} hasn’t set available times yet.`) : L('Keyingi 3 haftada boʻsh vaqt yoʻq.', 'Нет свободного времени на 3 недели.', 'No free time in the next 3 weeks.')}</span></p><button type="button" class="btn btn-s btn-sm" data-av-edit>${I('edit')}${L('Boʻsh vaqtlarini kiritish', 'Указать свободное время', 'Set their available times')}</button>`;
+          } else {
+            const byDay = {}; SL.free.forEach(iso => { const d = inTz(iso, SL.tz), k = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; (byDay[k] = byDay[k] || { d, list: [] }).list.push(iso); });
+            box.innerHTML = `<p class="club-h">${L('Oʻqituvchining boʻsh vaqti', 'Свободное время преподавателя', 'Teacher’s free times')} (${TZNAME[SL.tz] ? TZNAME[SL.tz]() : esc(SL.tz)})</p><div class="cs-free">${Object.values(byDay).map(g => `<div class="cs-fday"><b>${dayFmt(g.d)}</b><div class="pills">${g.list.map(iso => `<label class="pill"><input type="radio" name="start" value="${iso}" required><span>${timeFmt(inTz(iso, SL.tz))}<small data-their-t="${iso}"></small></span></label>`).join('')}</div></div>`).join('')}</div>
+              <button type="button" class="link" data-av-edit>${I('edit')}${L('Boʻsh vaqtlarini oʻzgartirish', 'Изменить свободное время', 'Change their available times')}</button>`;
+          }
+          theirTimes();
+          const ed = box.querySelector('[data-av-edit]');
+          if (ed) ed.addEventListener('click', async () => {
+            let A; try { A = (await api('avail', { params: { teacher: tid } })).avail; } catch (e) { toast(errMsg(e)); return; }
+            availEditor(tid, tn, A, () => trialForm(ld, v));
+          });
+        };
+        f.teacher.addEventListener('change', () => { f.link.dataset.auto = '1'; loadSlots(); });
+        f.minutes.addEventListener('change', loadSlots);
+        f.tz.addEventListener('change', () => { theirTimes(); showTheir(); });
+        box.addEventListener('change', showTheir);
+        f.link.addEventListener('input', () => { f.link.dataset.auto = ''; nl.hidden = !!f.link.value.trim(); });
+        if (f.teacher.value) loadSlots();
         f.addEventListener('submit', async e => {
           e.preventDefault(); const btn = f.querySelector('[type=submit]'), t = staffList.find(x => x.id === f.teacher.value);
           if (!t) return leadErr(p, { code: 'teacher' });
+          const start = (f.querySelector('input[name=start]:checked') || {}).value;
+          if (!start) return leadErr(p, { code: 'start' });
           const link = f.link.value.trim();
-          if (link && !/^https:\/\/\S+$/i.test(link)) return leadErr(p, { code: 'link' });
+          if (!/^https:\/\/\S+$/i.test(link)) return leadErr(p, { code: 'link' });
           btn.disabled = true;
           try {
-            if (link && link !== (roomsMap[t.id] || '')) { await api('room-save', { body: { teacher: t.id, link } }); roomsMap[t.id] = link; }
+            if (link !== (roomsMap[t.id] || '')) { await api('room-save', { body: { teacher: t.id, link } }); roomsMap[t.id] = link; }
             const r = await api('trial-book', { body: { trial: { lead: ld.id, name: f.name.value.trim(), email: f.email.value.trim(), phone: f.phone.value.trim(), level: f.level.value,
-              teacher: { id: t.id, name: t.name || t.email }, date: f.date.value, time: f.time.value, tz: f.tz.value, minutes: +f.minutes.value, invite: f.invite.checked } } });
-            const iv = r.invite || {}, when = `${dayFmt(new Date(r.lesson.start))}, ${timeFmt(new Date(r.lesson.start))}`;
+              teacher: { id: t.id, name: t.name || t.email, email: t.email || '' }, start, tz: f.tz.value, minutes: +f.minutes.value } } });
+            const m = r.mail || {}, when = `${dayFmt(inTz(start, SL.tz))}, ${timeFmt(inTz(start, SL.tz))}`;
             roster = null; crmCache = {}; board = null; rendered.students = false; rendered.schedule = false;
             leadsCache = leadsCache.map(x => x.id === ld.id ? (r.lead || x) : x); leadCount();
             closeDrawer();
-            toast((iv.sent ? L(`Sinov: ${when}. Taklif ${esc(r.person.email)} ga yuborildi.`, `Пробный: ${when}. Приглашение отправлено на ${esc(r.person.email)}.`, `Trial booked for ${when}. Login invite sent to ${esc(r.person.email)}.`)
-              : iv.exists ? L(`Sinov: ${when}. Uning kirishi bor.`, `Пробный: ${when}. Вход у него уже есть.`, `Trial booked for ${when}. They already have a login.`)
-              : iv.why === 'off' ? L(`Sinov: ${when}. Taklif yuborilmadi.`, `Пробный: ${when}. Приглашение не отправлено.`, `Trial booked for ${when}. No invite sent.`)
-              : L(`Sinov: ${when}, lekin taklif yuborilmadi: Netlify’da taklif qiling.`, `Пробный: ${when}, но приглашение не ушло: пригласите в Netlify.`, `Trial booked for ${when}, but the invite could not be sent: invite them in Netlify.`))
-              + (r.room ? '' : ' ' + L('Oʻqituvchida havola yoʻq!', 'У преподавателя нет ссылки!', 'The teacher has no class link!')));
+            toast(m.student === 'sent' && m.teacher === 'sent' ? L(`Sinov: ${when}. Talaba va oʻqituvchiga email yuborildi.`, `Пробный: ${when}. Письма отправлены студенту и преподавателю.`, `Trial booked for ${when}. Emails sent to the student and the teacher.`)
+              : m.student === 'off' ? L(`Sinov: ${when}. Email sozlanmagan: havolani Telegram/WhatsApp’da yuboring.`, `Пробный: ${when}. Почта не настроена: отправьте ссылку в Telegram/WhatsApp.`, `Trial booked for ${when}. Email isn’t set up yet: send the link in Telegram/WhatsApp.`)
+              : L(`Sinov: ${when}, lekin email ketmadi (${m.student === 'sent' ? 'oʻqituvchiga' : 'talabaga'}): havolani oʻzingiz yuboring.`, `Пробный: ${when}, но письмо не ушло (${m.student === 'sent' ? 'преподавателю' : 'студенту'}): отправьте ссылку сами.`, `Trial booked for ${when}, but an email didn’t go out (${m.student === 'sent' ? 'to the teacher' : 'to the student'}): send the link yourself.`));
             RENDER.leads(v);
-          } catch (err) { leadErr(p, err); btn.disabled = false; }
+          } catch (err) { leadErr(p, err); btn.disabled = false; if (err.code === 'slot_taken') loadSlots(); }
         });
       };
-      const PKG_OF = { 'academy-general': 'general', 'academy-medical': 'medical', 'academy-intense': 'intense', 'academy-3m': 'program-3m', 'academy-club': 'club' };
+      const PKG_OF = { 'academy-general': 'general', 'academy-medical': 'medical', 'academy-intense': 'intense', 'academy-3m': 'program-3m', 'academy-club': 'club', 'academy-sat': 'sat' };
       const enrolForm = async (ld, v) => {
         let C; try { await getRoster(); C = await getCrm(new Date().toISOString().slice(0, 7)); } catch (e) { toast(errMsg(e)); return; }
         const pkgs = C.packages, pick = PKG_OF[ld.interest] || '', lv = ['b1', 'b2', 'c1'].includes((ld.details || {}).level) ? ld.details.level : '';
@@ -1564,11 +1629,11 @@
             <div class="row2"><label>${L('Daraja', 'Уровень', 'Level')}<select name="level"><option value="">—</option>${['b1', 'b2', 'c1'].map(l => `<option value="${l}"${lv === l ? ' selected' : ''}>${l.toUpperCase()}</option>`).join('')}</select></label>
             <label>${L('Oʻqituvchi', 'Преподаватель', 'Teacher')}<select name="teacher"><option value="">—</option>${staffList.map(t => `<option value="${esc(t.id)}"${ld.trial && ld.trial.teacher && ld.trial.teacher.id === t.id ? ' selected' : ''}>${esc(t.name || t.email)}</option>`).join('')}</select></label></div>
             <p class="club-h">${L('Birinchi toʻlov', 'Первая оплата', 'First payment')}</p>
-            <div class="row2"><label>${L('Paket', 'Пакет', 'Package')}<select name="pkg"><option value="">${T('— Keyinroq', '— Позже', '— Later')}</option>${pkgs.map(x => `<option value="${esc(x.id)}"${pick === x.id ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
+            <div class="row2"><label>${L('Paket', 'Пакет', 'Package')}<select name="pkg"><option value="">${T('— Keyinroq', '— Позже', '— Later')}</option>${pkgs.filter(x => !x.addon).map(x => `<option value="${esc(x.id)}"${pick === x.id ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
             <label>${L('Oy', 'Месяц', 'Month')}<select name="month">${months.map(([k, t]) => `<option value="${k}">${esc(t)}</option>`).join('')}</select></label></div>
             <div class="row2"><label>${L('Summa, $', 'Сумма, $', 'Amount, $')}<input name="amount" type="number" min="0" step="0.01" value="${esc(String(price(pick)))}"></label>
             <label>${L('Holat', 'Статус', 'Status')}<select name="status">${[['paid', T('Toʻlangan', 'Оплачено', 'Paid')], ['partial', T('Qisman', 'Частично', 'Partly paid')]].map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></label></div>
-            <label class="check enrol-inv"><input type="checkbox" name="invite"${ld.student ? '' : ' checked'}><span>${ld.student ? L('Unda sinovdan beri kirish bor. Taklifni qayta yuborish:', 'Вход у него есть с пробного. Отправить приглашение ещё раз:', 'They have a login since the trial. Send the invite again to') : L('Kirish taklifini hozir yuborish:', 'Отправить приглашение для входа сейчас:', 'Send the login invite now to')} <b data-inv-to>${esc(ld.email || '')}</b></span></label>
+            <label class="check enrol-inv"><input type="checkbox" name="invite" checked><span>${L('Kirish taklifini hozir yuborish:', 'Отправить приглашение для входа сейчас:', 'Send the login invite now to')} <b data-inv-to>${esc(ld.email || '')}</b></span></label>
             <p class="muted enrol-next">${ld.format === 'group' ? L('Keyin: CRM → Guruhlar boʻlimida guruhga qoʻshing.', 'Дальше: добавьте в группу в CRM → Группы.', 'Next: add them to a group in CRM → Groups.') : L('Keyin: oʻqituvchi talaba sahifasida haftalik vaqtlarni bir marta belgilaydi, darslar oʻzi davom etadi.', 'Дальше: преподаватель один раз задаёт недельное время на странице студента, занятия добавляются сами.', 'Next: the teacher sets the weekly times once on the student’s page; lessons then keep coming by themselves.')}</p>
             <p class="form-msg"></p>
             <button class="btn btn-p" type="submit">${I('user-plus')}${L('Talaba qilish', 'Зачислить', 'Enrol')}</button>
@@ -1811,7 +1876,7 @@
         if (pf && isAdmin) pf.addEventListener('submit', async e => {
           e.preventDefault(); const f = e.target, btn = f.querySelector('[type=submit]'); btn.disabled = true;
           const part = (k, i) => f[k + 'unl' + i].checked ? -1 : +f[k + i].value || 0;
-          const packages = C.packages.map((p, i) => ({ id: f['id' + i].value, name: f['name' + i].value.trim(), price: +f['price' + i].value, months: +f['months' + i].value || 1, parts: { teach: part('teach', i), speak: part('speak', i), mentor: part('mentor', i) } }));
+          const packages = C.packages.map((p, i) => ({ addon: !!p.addon, id: f['id' + i].value, name: f['name' + i].value.trim(), price: +f['price' + i].value, months: +f['months' + i].value || 1, parts: { teach: part('teach', i), speak: part('speak', i), mentor: part('mentor', i) } }));
           if (!packages.some(p => p.name)) { const m = v.querySelector('#pkg-msg'); m.innerHTML = L('Kamida bitta paket kerak.', 'Нужен хотя бы один пакет.', 'Keep at least one package.'); m.className = 'form-msg err'; btn.disabled = false; return; }
           try { await api('packages-save', { body: { packages } }); crmCache = {}; toast(L('Paketlar saqlandi.', 'Пакеты сохранены.', 'Packages saved.')); RENDER.crm(v); }
           catch (err) { const m = v.querySelector('#pkg-msg'); m.innerHTML = errMsg(err); m.className = 'form-msg err'; btn.disabled = false; }
