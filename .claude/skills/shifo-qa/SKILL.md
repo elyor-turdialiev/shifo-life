@@ -14,6 +14,7 @@ Elio approves every preview before it goes live, and the founders see the site a
    - a language with less text than the others
    - Uzbek `o'` / `g'` typed with a plain apostrophe
    - pages missing from `sitemap.xml`
+   - `netlify.toml` missing the 404 rules for `/CLAUDE.md` and `/.claude/*` (lost once on 2026-12-16 when a session committed an old copy of the file; the notes were public for about an hour)
 
    Fix everything it reports; it must say OK.
 2. **Read the changed text in all three languages**, with the Proofread plugin, against the "Languages" rules in `CLAUDE.md` and the voice in `shifo-brand`. Check it reads naturally, the main button names are unchanged, and nothing promises a medical result.

@@ -4,6 +4,7 @@ Needs only Python 3 (no installs). Reports:
   2. a missing language: a page has more text in one language than another
   3. Uzbek apostrophes: o' or g' typed with a plain apostrophe instead of the letter U+02BB
   4. sitemap: a public page in a language folder that sitemap.xml does not list
+  5. hidden notes: netlify.toml lost the rules that stop CLAUDE.md and .claude/ being served
 Exit code 1 if anything is found."""
 import os, re, sys
 from html.parser import HTMLParser
@@ -85,5 +86,10 @@ if os.path.exists('sitemap.xml'):
             if u not in locs:
                 problems.append(f'sitemap.xml: missing {u}')
 
-print('\n'.join(problems) if problems else 'OK: copies in step, all three languages complete, Uzbek apostrophes right, sitemap complete')
+toml = open('netlify.toml', encoding='utf-8').read() if os.path.exists('netlify.toml') else ''
+for path in ('/CLAUDE.md', '/.claude/*'):
+    if not re.search(r'from\s*=\s*"' + re.escape(path) + r'"[^\[]*status\s*=\s*404', toml):
+        problems.append(f'netlify.toml: no 404 rule for {path}; the internal notes would be public on shifolife.com')
+
+print('\n'.join(problems) if problems else 'OK: copies in step, all three languages complete, Uzbek apostrophes right, sitemap complete, notes hidden')
 sys.exit(1 if problems else 0)
