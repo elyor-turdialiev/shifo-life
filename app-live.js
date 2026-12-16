@@ -1100,6 +1100,7 @@
         const myRoom = board.room || '';
         /* the teacher's own permanent class link; a manager who does not teach sees none */
         const roomLine = myRoom ? `<p class="hello-link">${I('video')}<span>${L('Dars havolangiz', 'Ваша ссылка на урок', 'Your class link')}: <b>${esc(myRoom.replace(/^https:\/\//, ''))}</b></span><button type="button" class="btn btn-ghost btn-sm" data-copy-myroom>${L('Nusxalash', 'Копировать', 'Copy')}</button></p>`
+            + `<p class="hello-link hello-tip">${I('alert')}<span>${L('Darsni boshlashdan oldin shu brauzerda <b>Shifo Gmail</b>ingizga kiring. Boshqa akkaunt bilan Meet sizni mehmon deb biladi va kutish xonasiga qoʻyadi.', 'Перед началом урока войдите в свой <b>Shifo Gmail</b> в этом браузере. С другим аккаунтом Meet считает вас гостем и ставит в зал ожидания.', 'Before you start a class, sign in to your <b>Shifo Gmail</b> in this browser. With any other account, Meet treats you as a guest and puts you in the waiting room.')}</span></p>`
           : !isMoney ? `<p class="hello-link">${I('video')}<span>${L('Dars havolangiz hali qoʻyilmagan: administratorga yozing.', 'Ссылка на урок ещё не указана: напишите администратору.', 'Your class link isn’t set yet: ask the admin.')}</span></p>` : '';
         v.innerHTML = `<div class="card hello"><svg class="bg"><use href="#mark-light"/></svg>
             <h2>${L('Xayrli kun', 'Добрый день', 'Good day')}, ${esc(name.split(' ')[0])}!</h2>
@@ -1290,6 +1291,7 @@
         if (fin) fin.disabled = true;
         try {
           if (st) await api('lesson-start', { body: { student: sid, id } });
+          if (st) toast(L('Meet ochildi. Kutish xonasini koʻrsangiz, Meet’da oʻng yuqoridagi rasmingizni bosing va Shifo Gmail’ga oʻting.', 'Meet открыт. Если видите зал ожидания, нажмите на свой значок справа вверху в Meet и переключитесь на Shifo Gmail.', 'Meet is open. If you see a waiting room, click your picture at the top right in Meet and switch to your Shifo Gmail.'));
           else { await api('lesson-mark', { body: { student: sid, id, status: 'taught' } }); toast(L('Dars tugadi va “Oʻtildi” deb belgilandi.', 'Урок завершён и отмечен как проведённый.', 'Class finished and marked as taught.')); }
           board = null; crmCache = {};
           rerender('overview', 'schedule', 'students');
