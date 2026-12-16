@@ -2,7 +2,7 @@
 
 Shifo Life is a family brand for Uzbek people at home and abroad: care, education and media in their own language. Four fields under one name: **Shifo Abroad** (study and moving abroad), **Shifo Clinic** (online diabetes consultations, the anchor field), **Shifo Academy** (Medical English B1 to C1 for future nurses in the USA, SAT Prep, Speaking Club) and **Shifo Media** (podcasts and music in Uzbek). One site sells; behind the login, a platform runs the CRM, timetables, lessons and payments.
 
-**Whose it is:** the Saydazamov family (co-founders Mavjuda Saydazamova, a nurse practitioner in the USA, and Akmal Saydazamov). Elio is operations manager; he built the site and platform and approves every change. Apricus, his school, teaches the Academy lessons as a partner.
+**Whose it is:** the Saydazamov family (co-founders Mavjuda Saydazamova, a nurse practitioner in the USA and Elio's boss, and Akmal Saydazamov). Elio is operations manager, with Maftuna as a second operations manager; he built the site and platform, coordinates the 6 teachers and approves every change. Apricus, his school, teaches the Academy lessons as a partner.
 
 ## Skills: read the matching one before you work
 
@@ -35,6 +35,7 @@ Plain HTML, CSS and JS; no build step. Netlify publishes the repo root as it is.
 ## Platform
 
 - **Login:** Netlify Identity. Roles: `student`, `teacher`, `admin`, `ceo`, `manager`, plus the Speaking Club host. Check roles in the functions, never only in the browser.
+- **Google Meet links (already built, 2026-12-16):** each teacher has one permanent class link, set once by the CEO, an admin or a manager (the "Class link" drawer in `app-live.js`); "Start lesson" opens it and students join from their own page. Booking a trial asks for the teacher's link and saves it for later lessons. Mavjuda's consultations have one permanent Meet link in the consultation settings (`consult/settings.link` in `functions/academy.mjs`).
 - **Data:** Netlify Blobs. **CRM stages:** applied, reached, confirmed, trial, paid, scheduled, lost, waitlist.
 - **One click does the whole job** (the goal for every new tool): enrolling a student creates the student, assigns the teacher, records the first payment and sends the login invite; booking a trial creates the account, sends the invite and puts the trial in the timetable. Keep new staff tools to this standard.
 - **Functions** (`functions/`):
