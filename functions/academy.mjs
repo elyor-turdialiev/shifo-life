@@ -525,7 +525,7 @@ export default async (req) => {
           const past = clubTimes(club, now - 8 * 864e5, 6).filter(x => Date.parse(x.start) + x.minutes * 60000 <= now).slice(-3);
           const att = await Promise.all(past.map(x => store.get(`club/att/${Date.parse(x.start)}`, { type: 'json' })));
           clubOut = { next: clubTimes(club, now, 2), link: club.link, sessions: club.sessions, tz: club.tz, minutes: club.minutes, hosts: club.hosts, manage: !!me.manage,
-            roster: await clubRoster(), past: past.map((x, i) => ({ ...x, present: (att[i] && att[i].present) || [], marked: !!att[i] })) };
+            roster: await clubRoster(), past: past.map((x, i) => ({ ...x, present: (att[i] && att[i].present) || [], teachers: (att[i] && att[i].teachers) || [], guests: (att[i] && att[i].guests) || [], marked: !!att[i] })) };
         }
         return json(200, { review, lessons: lessons.slice(0, 50), toMark: toMark.slice(0, 50), room: rooms[me.id] || '', self: me.id, club: clubOut, avail: me.teacher ? availClean(await store.get(`avail/${me.id}`, { type: 'json' })) : null });
       }
@@ -1018,8 +1018,12 @@ export default async (req) => {
         if (present.includes(x) && !has) await write(x, 'schedule', list.concat({ id, start, minutes: club.minutes, title: 'Speaking club', link: '', note: '', kind: 'speak', status: 'taught', teacher: host, club: true, marked: { by: host.name, at: new Date().toISOString() } }).sort((p, q) => Date.parse(p.start) - Date.parse(q.start)));
         if (!present.includes(x) && has) await write(x, 'schedule', list.filter(l => l.id !== id));
       }));
-      await store.setJSON(key, { present, by: host.name, at: new Date().toISOString() });
-      return json(200, { present });
+      /* teachers who joined and guests without an account: kept on the session's record only (no package hours, no lesson) */
+      const teachers = [], seenT = new Set();
+      (Array.isArray(b.teachers) ? b.teachers : []).forEach(t => { const tid = str(t && t.id, 64), nm = str(t && t.name, 80); if (ID.test(tid) && nm && !seenT.has(tid) && teachers.length < 40) { seenT.add(tid); teachers.push({ id: tid, name: nm }); } });
+      const guests = [...new Set((Array.isArray(b.guests) ? b.guests : []).map(g => str(g, 80)).filter(Boolean))].slice(0, 40);
+      await store.setJSON(key, { present, teachers, guests, by: host.name, at: new Date().toISOString() });
+      return json(200, { present, teachers, guests });
     }
 
     const sid = target(b.student); if (!sid) return fail(400, 'student');

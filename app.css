@@ -891,3 +891,12 @@ button.link{background:none;border:0;padding:0;font:inherit;font-weight:600;curs
 
 .hello .hello-tip{font-size:.86rem;opacity:.9;margin-top:8px}
 .hello .hello-tip b{word-break:normal}
+/* Speaking club: guests without an account, added by name */
+.club-guests{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 8px}
+.club-guests:empty{display:none}
+.club-guests .chip{display:inline-flex;align-items:center;gap:4px;padding:6px 6px 6px 12px;border-radius:999px;background:var(--rose);border:1px solid var(--garnet);color:var(--ink);font-weight:500;font-size:.92rem}
+.club-guests .chip-x{display:grid;place-items:center;width:26px;height:26px;border:0;border-radius:50%;background:transparent;color:var(--garnet);cursor:pointer;padding:0}
+.club-guests .chip-x:hover,.club-guests .chip-x:focus-visible{background:#fff}
+.club-guests .chip-x .ic{width:14px;height:14px}
+.club-add{display:flex;gap:8px;margin:0 0 16px}
+.club-add input{flex:1;min-width:0}
