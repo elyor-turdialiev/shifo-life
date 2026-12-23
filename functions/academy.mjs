@@ -589,8 +589,9 @@ export default async (req) => {
             if (me.limited && t.id !== me.id) return;
             if (l.club || l.group) { const k = t.id + l.start + (l.group || 'club'); if (clubSeen.has(k)) return; clubSeen.add(k); }
             const T = teachers[t.id] || (teachers[t.id] = { id: t.id, name: t.name, lessons: 0, late: 0, teach: 0, speak: 0, mentor: 0, students: [] });
-            T.lessons++; if (l.status === 'late') T.late++;
-            T[l.kind || 'teach'] = r2(T[l.kind || 'teach'] + amountOf(l));
+            /* hours = taught lessons only; a late cancel or no-show is counted on its own (missed), with no hours */
+            if (l.status === 'late') T.late++;
+            else { T.lessons++; T[l.kind || 'teach'] = r2(T[l.kind || 'teach'] + amountOf(l)); }
             if (!T.students.includes(sid)) T.students.push(sid);
           });
         }));

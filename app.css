@@ -900,3 +900,6 @@ button.link{background:none;border:0;padding:0;font:inherit;font-weight:600;curs
 .club-guests .chip-x .ic{width:14px;height:14px}
 .club-add{display:flex;gap:8px;margin:0 0 16px}
 .club-add input{flex:1;min-width:0}
+
+/* CRM tables: a totals row */
+.tbl tr.tbl-total td{border-top:2px solid var(--line);background:var(--blush)}
