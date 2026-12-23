@@ -922,3 +922,4 @@ button.link{background:none;border:0;padding:0;font:inherit;font-weight:600;curs
 /* Funnels with fewer steps (Consultations 5, Other questions 3) fill the row; the drawer's step bar fits any count */
 @media (min-width:1101px){.pipe.pipe-5{grid-template-columns:repeat(5,1fr)}.pipe.pipe-3{grid-template-columns:repeat(3,1fr)}}
 .mini-pipe{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:1fr}
+.club-tbl td:nth-child(2),.club-tbl td:last-child{white-space:nowrap}

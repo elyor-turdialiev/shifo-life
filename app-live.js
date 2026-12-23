@@ -1391,7 +1391,7 @@
       // Same email or phone as another lead: probably the same person applying twice
       const dupOf = (x, list) => list.some(y => y.id !== x.id && ((x.email && y.email === x.email) || (digitsOf(x.phone).length >= 8 && digitsOf(y.phone) === digitsOf(x.phone))));
       const noteTxt = t => { const m = /^No answer \(attempt (\d+)\)(\. )?/.exec(t || ''); return m ? L(`Javob yoʻq (${m[1]}-urinish)`, `Нет ответа (попытка ${m[1]})`, `No answer (attempt ${m[1]})`) + (m[2] ? '. ' : '') + esc(t.slice(m[0].length)) : esc(t || ''); };
-      let leadsCache = null, leadStage = 'applied', leadGroup = 'all', leadFind = '', leadTrack = 'academy', clubFilter = 'active';
+      let leadsCache = null, leadStage = 'applied', leadGroup = 'all', leadFind = '', leadTrack = 'academy', clubFilter = 'active', listFilter = { academy: 'open', consult: 'open' };
       const getLeads = async () => leadsCache || (leadsCache = (await api('leads')).leads);
       const leadCount = () => document.querySelectorAll('[data-lead-count]').forEach(c => { const n = leadsCache ? leadsCache.filter(x => x.stage === 'applied').length : 0; c.textContent = n; c.hidden = !n; });
       if (isMoney) getLeads().then(leadCount).catch(() => {});
@@ -1479,11 +1479,47 @@
           try { await api('lead-delete', { body: { id: ld.id } }); leadsCache = leadsCache.filter(x => x.id !== ld.id); leadCount(); closeDrawer(); RENDER.leads(v); } catch (err) { leadErr(p, err); }
         });
       };
+      /* Academy and Consultations as a list, in the Speaking Club style: filter chips by step, one row per person, click a row for the full card */
+      const listView = (v, list) => {
+        const k0 = leadTrack, FL = k0 === 'consult' ? CONSULT_FLOW : FLOW; trackNow = k0;
+        const today = todayKey(), fq = leadFind.toLowerCase(), cur = listFilter[k0];
+        const stOf = x => FL.includes(x.stage) || x.stage === 'lost' ? x.stage : ['access', 'done'].includes(x.stage) ? 'scheduled' : 'reached';
+        const all = list.filter(x => trackOf(x) === k0 && (!fq || `${x.name} ${x.phone} ${x.email || ''} ${x.telegram || ''} ${x.message || ''}`.toLowerCase().includes(fq)));
+        const inF = (x, f) => f === 'open' ? !['lost', 'scheduled'].includes(stOf(x)) : stOf(x) === f;
+        const cnt = f => all.filter(x => inF(x, f)).length;
+        const since = x => { const h = (x.history || []).slice().reverse().find(e => e.to === 'waitlist'); return h ? h.at : x.updated || x.at; };
+        const rows = all.filter(x => inF(x, cur)).sort(cur === 'waitlist' ? (a, b) => since(a).localeCompare(since(b))
+          : (a, b) => FL.indexOf(stOf(a)) - FL.indexOf(stOf(b)) || (a.follow || '9').localeCompare(b.follow || '9') || b.at.localeCompare(a.at));
+        const due = all.filter(x => !['scheduled', 'lost'].includes(stOf(x)) && x.follow && x.follow <= today).length;
+        const tagOf = k => `<span class="tag ${k === 'applied' ? 'rose' : k === 'lost' ? 'grey' : k === 'scheduled' ? 'ok' : 'blue'}">${STG[k].t()}</span>`;
+        const when = x => x.trial && stOf(x) === 'confirmed' ? `<br><small class="muted">${L('Sinov', 'Пробный', 'Trial')}: ${dayFmt(new Date(x.trial.start))}, ${timeFmt(new Date(x.trial.start))}${x.trial.teacher ? ' · ' + esc(x.trial.teacher.name) : ''}</small>`
+          : x.consult && stOf(x) === 'scheduled' ? `<br><small class="muted">${dayFmt(inTz(x.consult.start, x.consult.tz || 'Asia/Tashkent'))}, ${timeFmt(inTz(x.consult.start, x.consult.tz || 'Asia/Tashkent'))}</small>`
+          : stOf(x) === 'waitlist' ? `<br><small class="muted">${L('Navbatda', 'В очереди с', 'Waiting since')} ${dayFmt(new Date(since(x)))}</small>` : '';
+        const folTag = d => d ? `<span class="${d < today ? 'tag bad' : d === today ? 'tag warn' : ''}">${dayFmt(new Date(d + 'T12:00:00'))}</span>` : '<span class="muted">—</span>';
+        const chips = [['open', L('Ochiq', 'Открытые', 'Open')]].concat(FL.map(k => [k, STG[k].t()]), [['lost', STG.lost.t()]]);
+        const empty = k0 === 'consult' ? L('Konsultatsiya arizalari hali yoʻq.', 'Заявок на консультацию пока нет.', 'No consultation applicants yet.') : L('Academy arizalari hali yoʻq.', 'Заявок в Academy пока нет.', 'No Academy applicants yet.');
+        v.innerHTML = `${trackTabs(list)}<div class="lead-tools">
+            <input id="lead-find" type="search" placeholder="${T('Ism, telefon yoki email', 'Имя, телефон или email', 'Name, phone or email')}" value="${esc(leadFind)}" aria-label="Search">
+            <button type="button" class="btn btn-p btn-sm" data-lead-add>${I('plus')}${L('Ariza qoʻshish', 'Добавить заявку', 'Add a lead')}</button>
+          </div>
+          <div class="club-filters" role="group" aria-label="${T('Bosqich', 'Этап', 'Step')}">${chips.map(([k, t]) => `<button type="button" class="chip-btn" data-lf="${k}" aria-pressed="${cur === k}">${t} <b>${cnt(k)}</b></button>`).join('')}</div>
+          ${due ? `<p class="club-due"><span class="tag bad">${I('clock')}${L(`Bugun ${due} ta qayta aloqa`, `Связаться сегодня: ${due}`, `${due} to follow up today`)}</span></p>` : ''}
+          ${rows.length ? `<div class="card" style="padding:8px 12px"><div class="tbl-wrap"><table class="tbl club-tbl"><thead><tr><th>${L('Ism', 'Имя', 'Name')}</th><th>${L('Aloqa', 'Связь', 'Contact')}</th><th>${L('Yoʻnalish', 'Направление', 'Interest')}</th><th>${L('Bosqich', 'Этап', 'Step')}</th><th>${L('Qayta aloqa', 'Связаться', 'Follow up')}</th><th>${L('Oxirgi izoh', 'Последняя заметка', 'Latest note')}</th><th>${L('Ariza', 'Заявка', 'Applied')}</th></tr></thead><tbody>
+            ${rows.map(x => `<tr data-list-row="${esc(x.id)}" tabindex="0"><td><b>${esc(x.name || '—')}</b>${dupOf(x, list) ? ` <span class="tag grey">${L('Takror?', 'Дубль?', 'Duplicate?')}</span>` : ''}${x.attempts ? ` <span class="tag warn">${x.attempts} ${L('urinish', 'попыт.', x.attempts === 1 ? 'attempt' : 'attempts')}</span>` : ''}</td><td>${esc(x.phone || x.email || '—')}${x.contact ? `<br><small class="muted">${esc(REACH[x.contact] || x.contact)}</small>` : ''}</td><td>${esc((SUB[x.interest] || interestTxt(x.interest)).replace(/^Academy · /, ''))}${x.format === 'group' ? ` <span class="tag rose">${L('Guruh', 'Группа', 'Group')}</span>` : ''}</td><td>${tagOf(stOf(x))}${when(x)}</td><td>${['scheduled', 'lost'].includes(stOf(x)) ? '<span class="muted">—</span>' : folTag(x.follow)}</td><td class="club-note"><span>${lastNoteOf(x) || '—'}</span></td><td>${dayFmt(new Date(x.at))}</td></tr>`).join('')}
+          </tbody></table></div></div>` : `<div class="card muted">${all.length ? L('Bu yerda hech kim yoʻq.', 'Здесь никого нет.', 'Nobody here.') : empty}</div>`}
+          <p class="note">${k0 === 'consult' ? L('Qatorni bosing: izohlar, toʻlov va konsultatsiyaga yozish shu yerda.', 'Нажмите на строку: заметки, оплата и запись на консультацию там.', 'Click a row for notes, the payment and booking the consultation.') : L('Qatorni bosing: izohlar, sinovga yozish va talaba qilish shu yerda.', 'Нажмите на строку: заметки, запись на пробный и зачисление там.', 'Click a row for notes, booking the trial and enrolling.')}</p>`;
+        bindTracks(v);
+        v.querySelectorAll('[data-lf]').forEach(b => b.addEventListener('click', () => { listFilter[k0] = b.dataset.lf; RENDER.leads(v); }));
+        let ft; v.querySelector('#lead-find').addEventListener('input', e => { clearTimeout(ft); ft = setTimeout(() => { leadFind = e.target.value; RENDER.leads(v).then(() => { const f = v.querySelector('#lead-find'); f.focus(); f.setSelectionRange(f.value.length, f.value.length); }); }, 250); });
+        v.querySelectorAll('[data-list-row]').forEach(r => { const go = () => leadDrawer(list.find(x => x.id === r.dataset.listRow), v); r.addEventListener('click', go); r.addEventListener('keydown', e => { if (e.key === 'Enter') go(); }); });
+        v.querySelector('[data-lead-add]').addEventListener('click', () => leadAdd(v));
+      };
       RENDER.leads = async v => {
         v.innerHTML = loading;
         let list; try { list = await getLeads(); } catch (e) { v.innerHTML = failed(e); return; }
         leadCount();
         if (leadTrack === 'club') return clubView(v, list);
+        if (leadTrack === 'academy' || leadTrack === 'consult') return listView(v, list);
         trackNow = leadTrack; const FL = leadTrack === 'consult' ? CONSULT_FLOW : leadTrack === 'other' ? OTHER_FLOW : FLOW;
         if (!FL.includes(leadStage) && leadStage !== 'lost') leadStage = 'applied';
         const today = todayKey(), fq = leadFind.toLowerCase();
@@ -1800,7 +1836,7 @@
         const taught = C.teachers.reduce((a, t) => a + t.lessons, 0), missed = C.teachers.reduce((a, t) => a + t.late, 0), toMark = people.reduce((a, x) => a + (x.row.toMark || 0), 0);
         const low = x => { const m = x.row.month; return m && m.pkg && ((!m.parts.teach.unl && m.parts.teach.left <= 2) || Object.values(m.parts).some(p => p.over)); };
         const left = (m, k) => m && m.parts[k].unl ? `<span>∞</span><small> ${L('cheksiz', 'без лимита', 'no limit')}</small>` : m ? `<span class="${m.parts[k].over ? 'neg' : m.parts[k].left <= (k === 'mentor' ? 0 : 2) && m.pkg ? 'lowv' : ''}">${m.parts[k].over ? '−' + num(m.parts[k].over) : num(m.parts[k].left)}</span><small> / ${num(m.parts[k].own + m.parts[k].carry)}</small>` : '<span class="muted">—</span>';
-        const tabs = [['students', L('Talabalar', 'Студенты', 'Students')]].concat(isAdmin || isLimited ? [['teachers', isLimited ? L('Mening soatlarim', 'Мои часы', 'My hours') : L('Oʻqituvchilar', 'Преподаватели', 'Teachers')]] : []).concat(isMoney ? [['money', L('Toʻlovlar', 'Оплаты', 'Payments')], ['groups', L('Guruhlar', 'Группы', 'Groups')], ['consults', L('Konsultatsiyalar', 'Консультации', 'Consultations')]] : []).concat([['packages', L('Paketlar', 'Пакеты', 'Packages')]]);
+        const tabs = [['students', L('Talabalar', 'Студенты', 'Students')]].concat(isAdmin || isLimited ? [['teachers', isLimited ? L('Mening soatlarim', 'Мои часы', 'My hours') : L('Oʻqituvchilar', 'Преподаватели', 'Teachers')]] : []).concat(isMoney ? [['money', L('Toʻlovlar', 'Оплаты', 'Payments')], ['consults', L('Konsultatsiyalar', 'Консультации', 'Consultations')]] : []).concat([['packages', L('Paketlar', 'Пакеты', 'Packages')]]);
         if (!tabs.some(t => t[0] === crmTab)) crmTab = 'students';
         let body = '';
         if (crmTab === 'students') {
