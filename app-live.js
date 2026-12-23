@@ -1519,7 +1519,7 @@
         const since = x => { const h = (x.history || []).slice().reverse().find(e => e.to === 'waitlist'); return h ? h.at : x.updated || x.at; };
         const rows = all.filter(x => stepOf(x, k0) === cur).sort(cur === 'waitlist' ? (a, b) => since(a).localeCompare(since(b)) : (a, b) => (a.follow || '9').localeCompare(b.follow || '9') || b.at.localeCompare(a.at));
         const due = all.filter(x => !['scheduled', 'lost'].includes(stepOf(x, k0)) && x.follow && x.follow <= today).length;
-        const nextTxt = k => '→ ' + STG[k].t();
+        const nextTxt = k => STG[k].t();
         const row = x => {
           const st = stepOf(x, k0), i = FL.indexOf(st), nx = st === 'lost' || st === 'waitlist' ? null : FL[i + 1] || null;
           const sub = [k0 === 'club' ? '' : esc((SUB[x.interest] || interestTxt(x.interest)).replace(/^Academy · /, '')), dayFmt(new Date(x.at))].filter(Boolean).join(' · ');
