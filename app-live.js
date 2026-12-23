@@ -1405,7 +1405,7 @@
       // Same email or phone as another lead: probably the same person applying twice
       const dupOf = (x, list) => list.some(y => y.id !== x.id && ((x.email && y.email === x.email) || (digitsOf(x.phone).length >= 8 && digitsOf(y.phone) === digitsOf(x.phone))));
       const noteTxt = t => { const m = /^No answer \(attempt (\d+)\)(\. )?/.exec(t || ''); return m ? L(`Javob yoʻq (${m[1]}-urinish)`, `Нет ответа (попытка ${m[1]})`, `No answer (attempt ${m[1]})`) + (m[2] ? '. ' : '') + esc(t.slice(m[0].length)) : esc(t || ''); };
-      let leadsCache = null, leadStage = 'applied', leadGroup = 'all', leadFind = '', leadTrack = 'academy', clubFilter = 'active', listFilter = { academy: 'open', group: 'open', consult: 'open' };
+      let leadsCache = null, leadStage = 'applied', leadGroup = 'all', leadFind = '', leadTrack = 'academy', clubFilter = 'applied', listFilter = { academy: 'applied', group: 'applied', consult: 'applied' };
       const getLeads = async () => leadsCache || (leadsCache = (await api('leads')).leads);
       const leadCount = () => document.querySelectorAll('[data-lead-count]').forEach(c => { const n = leadsCache ? leadsCache.filter(x => x.stage === 'applied').length : 0; c.textContent = n; c.hidden = !n; });
       if (isMoney) getLeads().then(leadCount).catch(() => {});
@@ -1438,7 +1438,7 @@
             <input id="lead-find" type="search" placeholder="${T('Ism, telefon yoki email', 'Имя, телефон или email', 'Name, phone or email')}" value="${esc(leadFind)}" aria-label="Search">
             <button type="button" class="btn btn-p btn-sm" data-lead-add>${I('plus')}${L('Ariza qoʻshish', 'Добавить заявку', 'Add a lead')}</button>
           </div>
-          <div class="club-filters" role="group" aria-label="${T('Bosqich', 'Этап', 'Step')}">${[['active', L('Hammasi', 'Все', 'All')]].concat(CLUB_FLOW.map(k => [k, STG[k].t()]), [['lost', STG.lost.t()]]).map(([k, t]) => `<button type="button" class="chip-btn" data-cf="${k}" aria-pressed="${clubFilter === k}">${t} <b>${cnt(k)}</b></button>`).join('')}</div>
+          <div class="club-filters" role="group" aria-label="${T('Bosqich', 'Этап', 'Step')}">${CLUB_FLOW.map(k => [k, STG[k].t()]).concat([['lost', STG.lost.t()]]).map(([k, t]) => `<button type="button" class="chip-btn" data-cf="${k}" aria-pressed="${clubFilter === k}">${t} <b>${cnt(k)}</b></button>`).join('')}</div>
           ${due ? `<p class="club-due"><span class="tag warn">${I('wallet')}${L(`${due} kishining toʻlovi yaqin yoki oʻtgan`, `Скоро или уже пора платить: ${due}`, `${due} payment${due > 1 ? 's' : ''} due soon or overdue`)}</span></p>` : ''}
           ${rows.length ? `<div class="card" style="padding:8px 12px"><div class="tbl-wrap"><table class="tbl club-tbl tbl-cards"><thead><tr><th>${L('Ism', 'Имя', 'Name')}</th><th>${L('Aloqa', 'Связь', 'Contact')}</th><th>${L('Bosqich', 'Этап', 'Step')}</th><th>${L('Keyingi toʻlov', 'Следующая оплата', 'Next payment')}</th><th>${L('Oxirgi izoh', 'Последняя заметка', 'Latest note')}</th><th>${L('Ariza', 'Заявка', 'Applied')}</th></tr></thead><tbody>
             ${rows.map(x => `<tr data-club-row="${esc(x.id)}" tabindex="0"><td><b>${esc(x.name || '—')}</b>${dupOf(x, list) ? ` <span class="tag grey">${L('Takror?', 'Дубль?', 'Duplicate?')}</span>` : ''}</td><td>${esc(x.phone || x.email || '—')}${x.contact ? `<br><small class="muted">${esc(REACH[x.contact] || x.contact)}</small>` : ''}</td><td>${clubTag(clubStage(x))}</td><td>${clubStage(x) === 'paid' ? payTag(x.nextPay, today) : '<span class="muted">—</span>'}</td><td class="club-note"><span>${lastNoteOf(x) || '—'}</span></td><td>${dayFmt(new Date(x.at))}</td></tr>`).join('')}
@@ -1513,7 +1513,7 @@
           : x.consult && stOf(x) === 'scheduled' ? `<br><small class="muted">${dayFmt(inTz(x.consult.start, x.consult.tz || 'Asia/Tashkent'))}, ${timeFmt(inTz(x.consult.start, x.consult.tz || 'Asia/Tashkent'))}</small>`
           : stOf(x) === 'waitlist' ? `<br><small class="muted">${L('Navbatda', 'В очереди с', 'Waiting since')} ${dayFmt(new Date(since(x)))}</small>` : '';
         const folTag = d => d ? `<span class="${d < today ? 'tag bad' : d === today ? 'tag warn' : ''}">${dayFmt(new Date(d + 'T12:00:00'))}</span>` : '<span class="muted">—</span>';
-        const chips = [['open', L('Ochiq', 'Открытые', 'Open')]].concat(FL.map(k => [k, STG[k].t()]), [['lost', STG.lost.t()]]);
+        const chips = FL.map(k => [k, STG[k].t()]).concat([['lost', STG.lost.t()]]);
         const empty = k0 === 'group' ? L('Guruh darslariga ariza hali yoʻq.', 'Заявок на групповые занятия пока нет.', 'No group class applicants yet.') : k0 === 'consult' ? L('Konsultatsiya arizalari hali yoʻq.', 'Заявок на консультацию пока нет.', 'No consultation applicants yet.') : L('Academy arizalari hali yoʻq.', 'Заявок в Academy пока нет.', 'No Academy applicants yet.');
         v.innerHTML = `${trackTabs(list)}${k0 === 'group' ? `<h3 class="track-title">Shifo Life Academy · ${L('Guruh darslari', 'Групповые занятия', 'Group classes')}</h3>` : ''}<div class="lead-tools">
             <input id="lead-find" type="search" placeholder="${T('Ism, telefon yoki email', 'Имя, телефон или email', 'Name, phone or email')}" value="${esc(leadFind)}" aria-label="Search">
