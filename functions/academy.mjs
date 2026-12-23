@@ -71,10 +71,10 @@ const DEFAULT_PACKAGES = [
 const ADDED = ['club', 'sat', 'extra-lesson', 'sat-test'];   // packages added after lists were first saved: shown until a list that knows them is saved
 const UNL = -1;
 /* the student funnel: website applications and leads added by hand */
-const STAGES = ['applied', 'reached', 'confirmed', 'trial', 'paid', 'scheduled', 'lost', 'waitlist'];   // waitlist: waiting for a consultation slot
+const STAGES = ['applied', 'reached', 'confirmed', 'trial', 'paid', 'scheduled', 'lost', 'waitlist', 'access'];   // access: Speaking Club only (applied, reached, paid, access granted)   // waitlist: waiting for a consultation slot
 const OLD_STAGE = { new: 'applied', attempt1: 'applied', attempt2: 'applied', attempt3: 'applied', enrolled: 'scheduled' };
 const leadOut = l => l && OLD_STAGE[l.stage] ? { ...l, stage: OLD_STAGE[l.stage], attempts: l.attempts || (+String(l.stage).replace(/\D/g, '') || 0) } : l;
-const CLOSED = ['scheduled', 'lost'];
+const CLOSED = ['scheduled', 'lost', 'access'];
 const SOURCES = ['website', 'instagram', 'telegram', 'phone', 'referral', 'other'];
 const addMonth = (m, i) => { const [y, mo] = m.split('-').map(Number), t = y * 12 + (mo - 1) + i; return `${Math.floor(t / 12)}-${String(t % 12 + 1).padStart(2, '0')}`; };
 const lengthOf = P => Math.min(12, Math.max(1, Math.round(+(P && P.months) || 1)));
@@ -118,7 +118,8 @@ function balance(pkgs, payments, schedule) {
    Current students (lessons in the last/next 5 weeks, or a package with speaking club this month) join free;
    anyone else needs a paid package that includes speaking club (e.g. the Speaking Club membership).
    Attendance does not use up a student's package hours; the host teacher is counted once per session. */
-const CLUB_DEFAULT = { tz: 'Asia/Tashkent', minutes: 90, sessions: [{ day: 6, time: '19:00' }, { day: 7, time: '17:00' }], link: '', hosts: [] };
+const CLUB_DEFAULT = { tz: 'America/New_York', minutes: 90, sessions: [{ day: 6, time: '11:00' }, { day: 7, time: '13:00' }], link: '', hosts: [] };
+const CLUB_TZS = ['America/New_York', 'Asia/Tashkent'];   // the club's times are set in one of these
 const tzOff = (ms, tz) => {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
     .formatToParts(new Date(ms)).map(x => [x.type, x.value]));
@@ -318,7 +319,7 @@ export async function refillAll(store, lister = store, now = Date.now()) {
   return { students: sids.length, groups: Object.keys(groups).length, lessons, switchedOff };
 }
 const clubClean = (C, old) => ({
-  tz: 'Asia/Tashkent', minutes: Math.min(180, Math.max(30, Math.round(+C.minutes || old.minutes || 90))),
+  tz: CLUB_TZS.includes(C.tz) ? C.tz : CLUB_TZS.includes(old.tz) ? old.tz : 'Asia/Tashkent', minutes: Math.min(180, Math.max(30, Math.round(+C.minutes || old.minutes || 90))),
   sessions: (Array.isArray(C.sessions) ? C.sessions : old.sessions).slice(0, 7).map(x => ({ day: Math.min(7, Math.max(1, Math.round(+x.day) || 6)), time: /^([01]\d|2[0-3]):[0-5]\d$/.test(x.time || '') ? x.time : '19:00' })),
   link: typeof C.link === 'string' ? C.link.trim().slice(0, 500) : old.link,
   hosts: (Array.isArray(C.hosts) ? C.hosts : old.hosts).filter(h => ID.test(h)).slice(0, 10) });
@@ -768,6 +769,7 @@ export default async (req) => {
       ['name', 'phone', 'contact', 'interest', 'email', 'telegram'].forEach(k => { if (typeof fix[k] === 'string') lead[k] = str(fix[k], k === 'name' || k === 'email' ? 120 : 60); });
       if (['one', 'group', ''].includes(fix.format)) lead.format = fix.format;
       if (to !== lead.stage || note) lead.history = (lead.history || []).concat({ at: now, by, ...(to !== lead.stage ? { from: lead.stage, to } : {}), note }).slice(-100);
+      if (b.nextPay === '' || /^\d{4}-\d{2}-\d{2}$/.test(b.nextPay || '')) lead.nextPay = b.nextPay;   // Speaking Club: when the next monthly payment is due
       lead.stage = to; lead.follow = CLOSED.includes(to) ? '' : follow; lead.updated = now; lead.attempts = lead.attempts || 0;
       await store.setJSON(key, lead);
       return json(200, { lead });

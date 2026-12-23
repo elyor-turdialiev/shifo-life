@@ -506,20 +506,31 @@ document.querySelectorAll('[data-snap], .rows, .topicgrid, .journey, .goals, .te
   row.addEventListener('scroll', () => requestAnimationFrame(mark), { passive: true }); mark();
 });
 
-// Speaking club times: Tashkent is fixed; New York and the visitor's own time are worked out for the next session
+// Speaking club times: set in one time zone (data-club-tz, New York by default; Tashkent on older markup);
+// the other city and the visitor's own time are worked out for the next session, so summer time is handled
 document.querySelectorAll('[data-club-day]').forEach(el => {
   try {
-    const day = +el.dataset.clubDay, [hh, mm] = el.dataset.clubAt.split(':').map(Number), now = Date.now();
+    const tz = el.dataset.clubTz || 'Asia/Tashkent', day = +el.dataset.clubDay, [hh, mm] = el.dataset.clubAt.split(':').map(Number), now = Date.now();
+    const parts = (t, z) => Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: z, hourCycle: 'h23', weekday: 'short', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(t)).map(x => [x.type, x.value]));
+    const off = (t, z) => { const p = parts(t, z); return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute) - Math.floor(t / 60000) * 60000; };
+    const WD = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 7 };
     let t = 0;
-    for (let k = 0; k < 8 && !t; k++) { const d = new Date(now + k * 864e5 + 5 * 3600e3), wd = d.getUTCDay() || 7;
-      if (wd === day) { const x = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), hh - 5, mm); if (x + 90 * 60000 > now) t = x; } }
+    for (let k = -1; k < 8 && !t; k++) {
+      const p = parts(now + k * 864e5, tz);
+      if (WD[p.weekday] !== day) continue;
+      const g = Date.UTC(+p.year, +p.month - 1, +p.day, hh, mm), x = g - off(g - off(g, tz), tz);
+      if (x + 90 * 60000 > now) t = x;
+    }
     if (!t) return;
     const lang = document.documentElement.lang || 'en', loc = { uz: 'uz-Latn-UZ', ru: 'ru-RU', en: 'en-US' }[lang] || 'en-US';
-    const hm = tz => new Date(t).toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', timeZone: tz });
-    el.querySelector('[data-ny]').textContent = hm('America/New_York');
+    const hm = z => new Date(t).toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', timeZone: z });
+    const ny = el.querySelector('[data-ny]'), tk = el.querySelector('[data-tk]');
+    if (ny) ny.textContent = hm('America/New_York');
+    if (tk) tk.textContent = hm('Asia/Tashkent');
     const here = Intl.DateTimeFormat().resolvedOptions().timeZone;
     if (here && here !== 'Asia/Tashkent' && here !== 'America/New_York') {
-      const you = el.querySelector('[data-you]'), wd = new Date(t).toLocaleDateString(loc, { weekday: 'long', timeZone: here });
+      const you = el.querySelector('[data-you]'), wdn = new Date(t).toLocaleDateString('en-US', { weekday: 'short', timeZone: here });
+      const wd = lang === 'uz' ? { Mon: 'dushanba', Tue: 'seshanba', Wed: 'chorshanba', Thu: 'payshanba', Fri: 'juma', Sat: 'shanba', Sun: 'yakshanba' }[wdn] : new Date(t).toLocaleDateString(loc, { weekday: 'long', timeZone: here });
       you.textContent = ({ uz: 'Sizning vaqtingiz: ', ru: 'По вашему времени: ', en: 'Your time: ' }[lang] || 'Your time: ') + wd + ', ' + hm(here); you.hidden = false;
     }
   } catch (e) {}
