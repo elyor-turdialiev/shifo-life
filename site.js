@@ -597,3 +597,6 @@ document.querySelectorAll('[data-club-day]').forEach(el => {
   // a sent form starts again with the US number
   document.querySelectorAll('form.lead-form .form-again').forEach(b => b.addEventListener('click', () => setAlt(b.closest('form'), '', '')));
 })();
+
+/* the login page wakes the platform's functions, so the teacher area opens without the first-call wait */
+if (/\/login(\.html)?$/.test(location.pathname)) { ['/api/academy?action=ping', '/.netlify/functions/students?warm=1'].forEach(u => fetch(u, { cache: 'no-store' }).catch(() => {})); }

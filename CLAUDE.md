@@ -36,7 +36,7 @@ Plain HTML, CSS and JS; no build step. Netlify publishes the repo root as it is.
 
 - **Login:** Netlify Identity. Roles: `student`, `teacher`, `admin`, `ceo`, `manager`, plus the Speaking Club host. Check roles in the functions, never only in the browser.
 - **Google Meet links (already built, 2026-12-16):** each teacher has one permanent class link, set once by the CEO, an admin or a manager (the "Class link" drawer in `app-live.js`); "Start lesson" opens it and students join from their own page. Booking a trial asks for the teacher's link and saves it for later lessons. Mavjuda's consultations have one permanent Meet link in the consultation settings (`consult/settings.link` in `functions/academy.mjs`).
-- **Data:** Netlify Blobs. **CRM stages:** applied, reached, confirmed, trial, paid, scheduled, lost, waitlist.
+- **Data:** Netlify Blobs. **Funnel steps:** Academy (one-on-one and Group classes): applied, reached, trial (trial arranged), payinfo (payment instructions sent), paid, scheduled (enrolled); Speaking Club: applied, reached, payinfo, paid; Consultations: applied, reached, paid, waitlist, scheduled; lost (not interested) at any step. Old leads may still carry confirmed or access.
 - **One click does the whole job** (the goal for every new tool): enrolling a student creates the student, assigns the teacher, records the first payment and sends the login invite; booking a trial creates the account, sends the invite and puts the trial in the timetable. Keep new staff tools to this standard.
 - **Functions** (`functions/`):
   - `academy.mjs`: lessons, homework (photo and audio), payments, enrolment
@@ -45,7 +45,7 @@ Plain HTML, CSS and JS; no build step. Netlify publishes the repo root as it is.
   - `clinic.mjs`: diabetes consultation bookings
   - `speak.mjs`: AI speaking practice
   - `course.js` + `course-data.json`: course content for signed-in users only
-  - `students.js`: staff-only list of people
+  - `students.js`: staff-only list of people; the CEO and admin can also fix a login's email or name (PUT) and remove a student's login (DELETE)
   - `news.js` / `travel.js`: public US government travel and health feeds, cached about an hour
 - **Email:** Gmail through nodemailer (`GMAIL_USER`, `GMAIL_APP_PASSWORD`). **AI:** the Claude API (`ANTHROPIC_API_KEY`, model `claude-haiku-5-5`, must answer within Netlify's 10-second limit). Secrets live only in Netlify environment variables.
 - `netlify.toml` stops server files and these notes (`CLAUDE.md`, `.claude/`) from being served, because the repo is published as it is. Keep that when you add files.

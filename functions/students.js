@@ -55,6 +55,34 @@ exports.handler = async (event, context) => {
     } catch (e) { return json(500, { error: 'failed' }); }
   }
 
+  /* Fix or remove a login: the CEO and admin only. PUT corrects a login's email or name; DELETE removes a student's login
+     (never a teacher's or an admin's). The student's CRM record, lessons and payments stay. */
+  if (event.httpMethod === 'PUT' || event.httpMethod === 'DELETE') {
+    if (!['admin', 'ceo'].some(r => roles.includes(r))) return json(403, { error: 'admin_only' });
+    let b = {}; try { b = JSON.parse(event.body || '{}'); } catch (e) {}
+    const id = String(b.id || '');
+    if (!/^[0-9a-f-]{20,40}$/i.test(id)) return json(400, { error: 'id' });
+    const url = `${identity.url}/admin/users/${id}`, H = { Authorization: `Bearer ${identity.token}`, 'Content-Type': 'application/json' };
+    try {
+      const cur = await fetch(url, { headers: H });
+      if (!cur.ok) return json(404, { error: 'not_found' });
+      const u = await cur.json(), ur = ((u.app_metadata && u.app_metadata.roles) || []).map(r => String(r).toLowerCase());
+      if (event.httpMethod === 'DELETE') {
+        if (!ur.includes('student') || ['teacher', 'admin', 'ceo', 'manager'].some(r => ur.includes(r))) return json(403, { error: 'students_only' });
+        const del = await fetch(url, { method: 'DELETE', headers: H });
+        return del.ok ? json(200, { ok: true }) : json(502, { error: 'identity_error', status: del.status });
+      }
+      const patch = {};
+      if (typeof b.email === 'string') { const e = b.email.trim().toLowerCase(); if (!/^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/.test(e)) return json(400, { error: 'email' }); patch.email = e; patch.confirm = true; }
+      if (typeof b.name === 'string' && b.name.trim()) patch.user_metadata = { ...(u.user_metadata || {}), full_name: b.name.trim().slice(0, 100) };
+      if (!Object.keys(patch).length) return json(400, { error: 'nothing' });
+      const res = await fetch(url, { method: 'PUT', headers: H, body: JSON.stringify(patch) });
+      const out = await res.json().catch(() => ({}));
+      if (res.status === 422) return json(409, { error: 'exists' });
+      return res.ok ? json(200, { user: { id: out.id, email: out.email, name: (out.user_metadata || {}).full_name || '' } }) : json(502, { error: 'identity_error', status: res.status });
+    } catch (e) { return json(500, { error: 'failed' }); }
+  }
+
   try {
     const res = await fetch(`${identity.url}/admin/users?per_page=500`, { headers: { Authorization: `Bearer ${identity.token}` } });
     if (!res.ok) return json(502, { error: 'identity_error', status: res.status });

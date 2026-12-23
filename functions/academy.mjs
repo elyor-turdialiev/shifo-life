@@ -362,7 +362,7 @@ export default async (req) => {
   if (me.email) {
     const ppl = (await store.get('crm/people', { type: 'json' })) || {}, mail = String(me.email).toLowerCase();
     const rec = Object.values(ppl).find(p => p && p.active !== false && (p.kind === 'teacher') === !!me.teacher && String(p.email || '').trim().toLowerCase() === mail);
-    if (rec) { me.loginId = me.id; me.id = rec.id; if (!me.name) me.name = rec.name; }
+    if (rec) { me.loginId = me.id; me.id = rec.id; if (rec.name) me.name = rec.name; }   // the CRM name wins: lessons and notes carry the name the school uses
   }
 
   const read = async (sid, kind) => (await store.get(`s/${sid}/${kind}`, { type: 'json' })) || [];

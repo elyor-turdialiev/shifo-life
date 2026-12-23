@@ -924,3 +924,32 @@ button.link{background:none;border:0;padding:0;font:inherit;font-weight:600;curs
 .mini-pipe{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:1fr}
 .club-tbl td:nth-child(2),.club-tbl td:last-child{white-space:nowrap}
 .tbl .tt-kids{max-width:340px;font-size:.9rem;line-height:1.45}
+/* a cell's column name, shown only when a table becomes cards on a phone */
+.tbl-cards td > .cl{display:none}
+/* Group classes heading in the funnel */
+.track-title{font-size:1.05rem;margin:2px 0 12px;color:var(--garnet)}
+.sched-filters{margin:0 0 14px}
+/* phone: tables marked tbl-cards show each row as a card */
+@media (max-width:640px){
+  .tbl-cards thead{display:none}
+  .tbl-cards,.tbl-cards tbody,.tbl-cards tr,.tbl-cards td{display:block;width:100%}
+  .tbl-cards{min-width:0!important}
+  .tbl-cards tr{padding:12px 2px;border-bottom:1px solid var(--line)}
+  .tbl-cards tr:last-child{border-bottom:0}
+  .tbl-cards td{border:0!important;padding:3px 0!important;display:flex;gap:12px;justify-content:space-between;align-items:baseline;text-align:right;white-space:normal!important;max-width:none!important}
+  .tbl-cards td > .cl{display:block;color:var(--muted);font-size:.8rem;font-weight:400;text-align:left;flex:none;max-width:42%}
+  .tbl-cards td > .cl small{font-size:inherit}
+  .tbl-cards td > .cv{min-width:0;text-align:right}
+  .tbl-cards td:first-child > .cv{text-align:left}
+  .tbl-cards td:first-child{justify-content:flex-start;text-align:left;font-size:1.02rem;padding-bottom:6px!important;flex-wrap:wrap}
+  .tbl-cards td.go,.tbl-cards td:empty,.tbl-cards td.nil{display:none}
+  .track-tabs{width:100%}
+  .mini-tabs.wrap-tabs{display:grid!important;grid-template-columns:1fr 1fr;overflow:visible;width:100%}
+  .mini-tabs.wrap-tabs button{white-space:normal;text-align:center}
+  .tbl-cards .club-note span{-webkit-line-clamp:3}
+  .tbl-cards tr.tbl-total td:first-child{padding-bottom:3px!important}
+  .track-tabs{flex-wrap:wrap}
+  .today .today-list li{gap:10px}
+  .today .today-list li > .btn{padding:6px 10px;font-size:.84rem}
+  .today .t-n{min-width:34px;height:34px}
+}

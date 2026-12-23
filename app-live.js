@@ -16,6 +16,10 @@
     if (t.scrollWidth <= t.clientWidth + 2) return; const b = t.querySelector('[aria-selected="true"]'); if (!b) return;
     const want = b.offsetLeft - (t.clientWidth - b.offsetWidth) / 2; if (Math.abs(t.scrollLeft - want) > 4 && !t._user) t.scrollLeft = want;
   })); }).observe(document.documentElement, { childList: true, subtree: true });
+  let TNAME = {};   // teacher id -> the name used in the CRM (a login's own name can differ, e.g. "Khuma")
+  const tnm = t => (t && (TNAME[t.id] || t.name)) || '';
+  /* on a phone, a table marked tbl-cards shows each row as a card: every cell gets its column's name */
+  const cardify = root => root.querySelectorAll('table.tbl-cards').forEach(t => { const hs = [...t.querySelectorAll('thead th')].map(th => th.textContent.trim() ? th.innerHTML : ''); t.querySelectorAll('tbody tr').forEach(tr => [...tr.children].forEach((td, i) => { if (td.hasAttribute('colspan') || td.querySelector(':scope > .cl')) return; if (td.textContent.trim() === '—') td.classList.add('nil'); if (hs[i] && i) td.innerHTML = `<span class="cl">${hs[i]}</span><span class="cv">${td.innerHTML}</span>`; })); });
   let ME_ID = '';   // the logged-in person: their own name is not repeated on their lessons
   const toast = html => { const t = document.getElementById('toast'); if (!t) return; t.innerHTML = html; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 3500); };
 
@@ -187,7 +191,7 @@
     const bar = document.querySelector('.tabbar'), mb = bar && bar.querySelector('[data-more]'); if (!mb) return;
     const shown = [...bar.querySelectorAll('a[data-view]')].filter(a => !a.hidden);
     if (shown.length <= 5) return;
-    const first = (page === 'student' ? ['overview', 'course', 'homework', 'messages'] : ['overview', 'students', 'messages', 'crm']).filter(k => shown.some(a => a.dataset.view === k));
+    const first = (page === 'student' ? ['overview', 'course', 'homework', 'messages'] : (shown.some(a => a.dataset.view === 'leads') ? ['overview', 'leads', 'students', 'crm'] : ['overview', 'students', 'messages', 'crm'])).filter(k => shown.some(a => a.dataset.view === k));
     shown.forEach(a => { if (first.length < 4 && !first.includes(a.dataset.view)) first.push(a.dataset.view); });
     const extra = shown.filter(a => !first.includes(a.dataset.view)); extra.forEach(a => a.classList.add('in-more'));
     const sh = document.createElement('div'); sh.className = 'more-sheet'; sh.hidden = true; sh.setAttribute('role', 'menu');
@@ -443,7 +447,7 @@
   const lessonItem = (l, extra) => {
     const d = new Date(l.start);
     const kind = l.kind && l.kind !== 'teach' ? ' · ' + KIND[l.kind] : '';
-    const t = l.teacher && l.teacher.name && page === 'teacher' && l.teacher.id !== ME_ID ? ' · ' + esc(l.teacher.name) : '';
+    const t = l.teacher && tnm(l.teacher) && page === 'teacher' && l.teacher.id !== ME_ID ? ' · ' + esc(tnm(l.teacher)) : '';
     return `<li>${dateBlock(d)}<div class="what"><b>${l.title ? esc(l.title) : L('Dars', 'Урок', 'Lesson')}</b><span>${dayFmt(d)} · ${timeFmt(d)} · ${l.minutes || 60} ${L('daq', 'мин', 'min')}${kind}${l.who ? ' · ' + esc(l.who) : ''}${t}</span>${l.note ? `<span class="lnote">${esc(l.note)}</span>` : ''}${l.status && l.status !== 'planned' ? `<span class="lstat">${STAT[l.status]}</span>` : ''}</div>${extra || (l.status && l.status !== 'planned' && lessonState(l) === 'past' ? '' : joinBtn(l))}</li>`;
   };
   /* CRM: lesson types, lesson outcomes, package usage */
@@ -1027,7 +1031,8 @@
         /* a CRM student who got a login (same email) is listed once, under the CRM record, marked as having a login */
         const logins = new Map((r.students || []).map(u => [String(u.email || '').toLowerCase(), u]));
         (hp.students || []).forEach(m => { const u = m.email && logins.get(String(m.email).trim().toLowerCase()); if (u) { m.login = true; m.confirmed = u.confirmed; m.lastLogin = u.lastLogin; m.level = m.level || u.level; logins.delete(String(m.email).trim().toLowerCase()); } });
-        r.students = [...logins.values()].map(u => ({ ...u, teacher: (hp.assign || {})[u.id] || null })).concat(hp.students || []).sort(byName); if (hp.self) ME_ID = hp.self; const crmMails = new Set((hp.staff || []).map(t => String(t.email || '').trim().toLowerCase()).filter(Boolean)); r.staff = (r.staff || []).filter(t => !crmMails.has(String(t.email || '').toLowerCase())).concat(hp.staff || []).sort(byName);   /* a CRM teacher who got a login is listed once, under the CRM record */ r.inactive = hp.inactive || [];
+        r.students = [...logins.values()].map(u => ({ ...u, teacher: (hp.assign || {})[u.id] || null })).concat(hp.students || []).sort(byName); if (hp.self) ME_ID = hp.self; const crmMails = new Set((hp.staff || []).map(t => String(t.email || '').trim().toLowerCase()).filter(Boolean)); TNAME = {}; const crmByMail = {}; (hp.staff || []).forEach(t => { TNAME[t.id] = t.name; if (t.email) crmByMail[String(t.email).trim().toLowerCase()] = t.name; }); Object.values(hp.assign || {}).forEach(a => { if (a && a.id && a.name && !TNAME[a.id]) TNAME[a.id] = a.name; }); (r.staff || []).forEach(t => { const n = crmByMail[String(t.email || '').toLowerCase()]; if (n) TNAME[t.id] = n; else if (TNAME[t.id]) t.name = TNAME[t.id]; });
+        r.staff = (r.staff || []).filter(t => !crmMails.has(String(t.email || '').toLowerCase())).concat(hp.staff || []).sort(byName);   /* a CRM teacher who got a login is listed once, under the CRM record */ r.inactive = hp.inactive || [];
         staffList = r.staff || []; inactiveList = r.inactive || []; roomsMap = hp.rooms || {};
         crmHidden = c ? c.hidden || [] : [];
         return (roster = r.students.filter(x => !crmHidden.includes(x.id)));   // a teacher sees their own and unassigned students
@@ -1071,7 +1076,7 @@
         const vals = Object.values(rows);
         const open = vals.filter(r => r.pay && !r.pay.prepaid && ['due', 'overdue', 'partial'].includes(r.pay.status)).length;
         const nopkg = list.filter(s => rows[s.id] && !rows[s.id].pay).length;
-        const unmarked = {}; vals.forEach(r => { if (r.toMark) { const n = (r.teacher && r.teacher.name) || L('Tayinlanmagan', 'Без преподавателя', 'No teacher'); unmarked[n] = (unmarked[n] || 0) + r.toMark; } });
+        const unmarked = {}; vals.forEach(r => { if (r.toMark) { const n = tnm(r.teacher) || L('Tayinlanmagan', 'Без преподавателя', 'No teacher'); unmarked[n] = (unmarked[n] || 0) + r.toMark; } });
         const um = Object.entries(unmarked).sort((a, b) => b[1] - a[1]), umN = um.reduce((a, x) => a + x[1], 0);
         const noT = list.filter(s => !(s.teacher && s.teacher.id)).length, noLogin = list.filter(s => s.manual && !s.login).length;
         const noLink = staffList.filter(t => !roomsMap[t.id]);
@@ -1098,15 +1103,16 @@
         try { await Promise.all([getRoster(), getBoard()]); } catch (e) { v.innerHTML = failed(e); return; }
         const waiting = board.review.filter(h => !h.review), week = board.lessons.filter(l => Date.parse(l.start) < Date.now() + 7 * 864e5);
         const myRoom = board.room || '';
+        const teaches = !isMoney || !!myRoom || roster.some(s => s.teacher && s.teacher.id === ME_ID);
         /* the teacher's own permanent class link; a manager who does not teach sees none */
         const roomLine = myRoom ? `<p class="hello-link">${I('video')}<span>${L('Dars havolangiz', 'Ваша ссылка на урок', 'Your class link')}: <b>${esc(myRoom.replace(/^https:\/\//, ''))}</b></span><button type="button" class="btn btn-ghost btn-sm" data-copy-myroom>${L('Nusxalash', 'Копировать', 'Copy')}</button></p>`
             + `<p class="hello-link hello-tip">${I('alert')}<span>${L('Darsni boshlashdan oldin shu brauzerda <b>Shifo Gmail</b>ingizga kiring. Boshqa akkaunt bilan Meet sizni mehmon deb biladi va kutish xonasiga qoʻyadi.', 'Перед началом урока войдите в свой <b>Shifo Gmail</b> в этом браузере. С другим аккаунтом Meet считает вас гостем и ставит в зал ожидания.', 'Before you start a class, sign in to your <b>Shifo Gmail</b> in this browser. With any other account, Meet treats you as a guest and puts you in the waiting room.')}</span></p>`
           : !isMoney ? `<p class="hello-link">${I('video')}<span>${L('Dars havolangiz hali qoʻyilmagan: administratorga yozing.', 'Ссылка на урок ещё не указана: напишите администратору.', 'Your class link isn’t set yet: ask the admin.')}</span></p>` : '';
         v.innerHTML = `<div class="card hello"><svg class="bg"><use href="#mark-light"/></svg>
             <h2>${L('Xayrli kun', 'Добрый день', 'Good day')}, ${esc(name.split(' ')[0])}!</h2>
-            <p>${L('Talabalaringiz, darslar va uy vazifalari shu yerda.', 'Здесь ваши студенты, занятия и домашние задания.', 'Your students, lessons and homework are here.')}</p>
-            ${roomLine}
-            <div class="actions"><a class="btn btn-w" href="#students">${I('users')}${L('Talabalar', 'Студенты', 'Students')}</a><a class="btn btn-ghost" href="#course">${I('book')}${L('Oʻqituvchi kitobi', 'Книга преподавателя', 'Teacher Edition')}</a></div></div>
+            <p>${teaches ? L('Talabalaringiz, darslar va uy vazifalari shu yerda.', 'Здесь ваши студенты, занятия и домашние задания.', 'Your students, lessons and homework are here.') : L('Maktab boʻyicha nima eʼtibor talab qilishi yuqorida.', 'Выше — то, что требует внимания по школе.', 'What needs attention across the school is above.')}</p>
+            ${teaches ? roomLine : ''}
+            <div class="actions"><a class="btn btn-w" href="#students">${I('users')}${L('Talabalar', 'Студенты', 'Students')}</a>${isMoney ? `<a class="btn btn-ghost" href="#leads">${I('funnel')}${L('Voronka', 'Воронка', 'Funnel')}</a>` : ''}${teaches ? `<a class="btn btn-ghost" href="#course">${I('book')}${L('Oʻqituvchi kitobi', 'Книга преподавателя', 'Teacher Edition')}</a>` : ''}</div></div>
         <div class="grid g4 kpis" style="margin-top:18px">
           <div class="card kpi"><p class="k">${I('edit')}${L('Tekshirish kerak', 'Ждут проверки', 'To review')}</p><b>${waiting.length}</b><small>${L('topshirilgan ish', 'сданных работ', 'hand-ins')}</small></div>
           <div class="card kpi"><p class="k">${I('users')}${L('Talabalar', 'Студенты', 'Students')}</p><b>${roster.length}</b><small>${L('jami', 'всего', 'in total')}</small></div>
@@ -1120,7 +1126,7 @@
             ${waiting.length ? waiting.slice(0, 4).map(h => `<div class="hwi slim"><span class="avatar sm">${esc(initials(who(h.student) || '?'))}</span><div><b>${esc(h.title)}</b><span class="meta">${esc(who(h.student))} · ${dayFmt(new Date(h.submission.at))}</span></div><button type="button" class="btn btn-p btn-sm" data-rv="${esc(h.student)}|${esc(h.id)}">${L('Tekshirish', 'Проверить', 'Review')}</button></div>`).join('') : `<p class="muted">${L('Hammasi tekshirildi.', 'Всё проверено.', 'All caught up.')}</p>`}</div>
         </div>`;
         /* the teacher's own available times: trial lessons are booked only into them */
-        if (board.avail) {
+        if (board.avail && teaches) {
           const A = board.avail, DN = [T('Du', 'Пн', 'Mon'), T('Se', 'Вт', 'Tue'), T('Ch', 'Ср', 'Wed'), T('Pa', 'Чт', 'Thu'), T('Ju', 'Пт', 'Fri'), T('Sh', 'Сб', 'Sat'), T('Ya', 'Вс', 'Sun')];
           const has = Object.values(A.week).some(r => r.length);
           v.querySelector('.ov-pair').insertAdjacentHTML('beforebegin', `<div class="card av-card" style="margin-top:18px"><div class="card-h"><h3>${I('calendar')}${L('Sinov darslari uchun boʻsh vaqtim', 'Моё свободное время для пробных', 'My free times for trial lessons')} <span class="muted">(${TZNAME[A.tz] ? TZNAME[A.tz]() : esc(A.tz)})</span></h3><button type="button" class="btn ${has ? 'btn-s' : 'btn-p'} btn-sm" data-av-mine>${I('edit')}${has ? L('Oʻzgartirish', 'Изменить', 'Edit') : L('Kiritish', 'Указать', 'Set my times')}</button></div>
@@ -1200,7 +1206,7 @@
         /* lessons that ended and still need marking: taught, late cancel / no-show, cancelled in time */
         const tm = board.toMark || [];
         if (tm.length) {
-          v.insertAdjacentHTML('afterbegin', `<div class="card tomark" style="margin-bottom:18px"><div class="card-h"><h3>${L('Darslarni belgilang', 'Отметьте занятия', 'Mark your lessons')}</h3><span class="tag warn">${tm.length}</span></div>
+          v.insertAdjacentHTML('afterbegin', `<div class="card tomark" style="margin-bottom:18px"><div class="card-h"><h3>${isMoney ? L('Belgilanmagan darslar', 'Неотмеченные занятия', 'Lessons to mark') : L('Darslarni belgilang', 'Отметьте занятия', 'Mark your lessons')}</h3><span class="tag warn">${tm.length}</span></div>
             <p class="muted" style="margin:-4px 0 10px;font-size:.9rem">${L('Paket hisobi shundan olinadi.', 'Из этого считается пакет студента.', 'This is what counts the student’s package.')}</p>
             <ul class="list">${tm.slice(0, 8).map(l => lessonItem({ ...l, who: who(l.student) }, `<div class="row-act">${markBtns(l)}</div>`)).join('')}</ul></div>`);
           v.querySelectorAll('.tomark [data-mark]').forEach(b => b.addEventListener('click', async () => {
@@ -1242,11 +1248,17 @@
       RENDER.schedule = async v => {
         v.innerHTML = loading;
         try { await Promise.all([getRoster(), getBoard(true)]); } catch (e) { v.innerHTML = failed(e); return; }
-        v.innerHTML = `<div class="card"><div class="card-h"><h3>${L('Barcha talabalar darslari', 'Занятия всех студентов', 'Lessons for all students')}</h3><span class="muted" style="font-size:.9rem">${L('Darsni talaba sahifasida qoʻshing', 'Добавляйте занятия на странице студента', 'Add lessons on a student’s page')}</span></div>
-          ${board.lessons.length ? capList(board.lessons, l => lessonItem({ ...l, who: who(l.student) }, `<div class="row-act">${startBtn(l)}<a class="btn btn-s btn-sm" href="#students" data-goto="${esc(l.student)}">${L('Ochish', 'Открыть', 'Open')}</a></div>`)) : `<p class="muted">${L('Rejalashtirilgan dars yoʻq.', 'Нет запланированных занятий.', 'No lessons planned.')}</p>`}</div>`;
+        const tOf = l => l.teacher || ((roster.find(s => s.id === l.student) || {}).teacher) || null;
+        const tIds = [...new Set(board.lessons.map(l => (tOf(l) || {}).id).filter(Boolean))];
+        if (schedT !== 'all' && !tIds.includes(schedT)) schedT = 'all';
+        const shownL = schedT === 'all' ? board.lessons : board.lessons.filter(l => (tOf(l) || {}).id === schedT);
+        const tChips = tIds.length > 1 ? `<div class="club-filters sched-filters" role="group" aria-label="${T('Oʻqituvchi', 'Преподаватель', 'Teacher')}">${[['all', L('Hammasi', 'Все', 'All'), board.lessons.length]].concat(tIds.map(id => [id, tnm(board.lessons.map(tOf).find(t => t && t.id === id)), board.lessons.filter(l => (tOf(l) || {}).id === id).length]).sort((a, b) => a[1].localeCompare(b[1]))).map(([k, t, n]) => `<button type="button" class="chip-btn" data-st="${esc(k)}" aria-pressed="${schedT === k}">${k === 'all' ? t : esc(t)} <b>${n}</b></button>`).join('')}</div>` : '';
+        v.innerHTML = `${tChips}<div class="card"><div class="card-h"><h3>${L('Barcha talabalar darslari', 'Занятия всех студентов', 'Lessons for all students')}</h3><span class="muted" style="font-size:.9rem">${L('Darsni talaba sahifasida qoʻshing', 'Добавляйте занятия на странице студента', 'Add lessons on a student’s page')}</span></div>
+          ${shownL.length ? capList(shownL, l => lessonItem({ ...l, who: who(l.student) }, `<div class="row-act">${startBtn(l)}<a class="btn btn-s btn-sm" href="#students" data-goto="${esc(l.student)}">${L('Ochish', 'Открыть', 'Open')}</a></div>`)) : `<p class="muted">${L('Rejalashtirilgan dars yoʻq.', 'Нет запланированных занятий.', 'No lessons planned.')}</p>`}</div>`;
         const myNext = board.lessons.find(l => !l.teacher || l.teacher.id === ME_ID);
         if (myNext) v.insertAdjacentHTML('afterbegin', `<div style="margin-bottom:18px">${nextCard(myNext, true, who(myNext.student))}</div>`);
         v.querySelectorAll('[data-goto]').forEach(a => a.addEventListener('click', () => { openStudent = a.dataset.goto; rendered.students = false; }));
+        v.querySelectorAll('[data-st]').forEach(b => b.addEventListener('click', () => { schedT = b.dataset.st; RENDER.schedule(v); }));
       };
 
       /* messages: inbox of student threads (a teacher sees their own students; the admin team sees everyone) */
@@ -1302,6 +1314,7 @@
 
       /* students list + one student's page */
       /* ---------------- CRM ---------------- */
+      let schedT = 'all';   // the teacher shown on the Schedule screen
       let crmCache = {}, crmMonth = curMonth(), crmTab = 'students';
       /* Start class / Finish class, wherever the buttons are */
       document.addEventListener('click', async e => {
@@ -1392,7 +1405,7 @@
       // Same email or phone as another lead: probably the same person applying twice
       const dupOf = (x, list) => list.some(y => y.id !== x.id && ((x.email && y.email === x.email) || (digitsOf(x.phone).length >= 8 && digitsOf(y.phone) === digitsOf(x.phone))));
       const noteTxt = t => { const m = /^No answer \(attempt (\d+)\)(\. )?/.exec(t || ''); return m ? L(`Javob yoʻq (${m[1]}-urinish)`, `Нет ответа (попытка ${m[1]})`, `No answer (attempt ${m[1]})`) + (m[2] ? '. ' : '') + esc(t.slice(m[0].length)) : esc(t || ''); };
-      let leadsCache = null, leadStage = 'applied', leadGroup = 'all', leadFind = '', leadTrack = 'academy', clubFilter = 'active', listFilter = { academy: 'open', consult: 'open' };
+      let leadsCache = null, leadStage = 'applied', leadGroup = 'all', leadFind = '', leadTrack = 'academy', clubFilter = 'active', listFilter = { academy: 'open', group: 'open', consult: 'open' };
       const getLeads = async () => leadsCache || (leadsCache = (await api('leads')).leads);
       const leadCount = () => document.querySelectorAll('[data-lead-count]').forEach(c => { const n = leadsCache ? leadsCache.filter(x => x.stage === 'applied').length : 0; c.textContent = n; c.hidden = !n; });
       if (isMoney) getLeads().then(leadCount).catch(() => {});
@@ -1402,9 +1415,9 @@
       };
 
       /* Three funnels: Academy (trial, payment, enrol), Speaking Club (simpler: no trial, no website) and everything else */
-      const trackOf = x => x.interest === 'academy-club' ? 'club' : x.stage === 'waitlist' || x.consult || String(x.interest || '').startsWith('abroad') ? 'consult' : String(x.interest || '').startsWith('academy') ? 'academy' : 'other';
+      const trackOf = x => x.interest === 'academy-club' ? 'club' : x.stage === 'waitlist' || x.consult || String(x.interest || '').startsWith('abroad') ? 'consult' : String(x.interest || '').startsWith('academy') ? (x.format === 'group' ? 'group' : 'academy') : 'other';
       const OPEN = x => !['scheduled', 'lost', 'access'].includes(x.stage);
-      const trackTabs = list => `<div class="mini-tabs track-tabs" role="tablist" aria-label="${T('Voronka', 'Воронка', 'Funnel')}">${[['academy', 'Shifo Academy'], ['club', 'Speaking Club'], ['consult', L('Konsultatsiyalar', 'Консультации', 'Consultations')], ['other', L('Boshqa savollar', 'Другие вопросы', 'Other questions')]].map(([k, t]) => { const n = list.filter(x => trackOf(x) === k && x.stage === 'applied').length; return `<button type="button" role="tab" data-track="${k}" aria-selected="${leadTrack === k}">${t}${n ? ` <span class="tt-n">${n}</span>` : ''}</button>`; }).join('')}</div>`;
+      const trackTabs = list => `<div class="mini-tabs track-tabs wrap-tabs" role="tablist" aria-label="${T('Voronka', 'Воронка', 'Funnel')}">${[['academy', 'Shifo Academy'], ['group', L('Guruh darslari', 'Групповые занятия', 'Group classes')], ['club', 'Speaking Club'], ['consult', L('Konsultatsiyalar', 'Консультации', 'Consultations')], ['other', L('Boshqa savollar', 'Другие вопросы', 'Other questions')]].map(([k, t]) => { const n = list.filter(x => trackOf(x) === k && x.stage === 'applied').length; return `<button type="button" role="tab" data-track="${k}" aria-selected="${leadTrack === k}">${t}${n ? ` <span class="tt-n">${n}</span>` : ''}</button>`; }).join('')}</div>`;
       const bindTracks = v => v.querySelectorAll('[data-track]').forEach(b => b.addEventListener('click', () => { leadTrack = b.dataset.track; leadStage = 'applied'; RENDER.leads(v); }));
       const lastNoteOf = x => { const h = (x.history || []).slice().reverse().find(e => e.note); return h ? noteTxt(h.note) : x.message ? esc(x.message) : ''; };
       // Speaking Club: Applied → Reached → Payment instructions sent → Payment received; then the next payment date
@@ -1427,11 +1440,11 @@
           </div>
           <div class="club-filters" role="group" aria-label="${T('Bosqich', 'Этап', 'Step')}">${[['active', L('Hammasi', 'Все', 'All')]].concat(CLUB_FLOW.map(k => [k, STG[k].t()]), [['lost', STG.lost.t()]]).map(([k, t]) => `<button type="button" class="chip-btn" data-cf="${k}" aria-pressed="${clubFilter === k}">${t} <b>${cnt(k)}</b></button>`).join('')}</div>
           ${due ? `<p class="club-due"><span class="tag warn">${I('wallet')}${L(`${due} kishining toʻlovi yaqin yoki oʻtgan`, `Скоро или уже пора платить: ${due}`, `${due} payment${due > 1 ? 's' : ''} due soon or overdue`)}</span></p>` : ''}
-          ${rows.length ? `<div class="card" style="padding:8px 12px"><div class="tbl-wrap"><table class="tbl club-tbl"><thead><tr><th>${L('Ism', 'Имя', 'Name')}</th><th>${L('Aloqa', 'Связь', 'Contact')}</th><th>${L('Bosqich', 'Этап', 'Step')}</th><th>${L('Keyingi toʻlov', 'Следующая оплата', 'Next payment')}</th><th>${L('Oxirgi izoh', 'Последняя заметка', 'Latest note')}</th><th>${L('Ariza', 'Заявка', 'Applied')}</th></tr></thead><tbody>
+          ${rows.length ? `<div class="card" style="padding:8px 12px"><div class="tbl-wrap"><table class="tbl club-tbl tbl-cards"><thead><tr><th>${L('Ism', 'Имя', 'Name')}</th><th>${L('Aloqa', 'Связь', 'Contact')}</th><th>${L('Bosqich', 'Этап', 'Step')}</th><th>${L('Keyingi toʻlov', 'Следующая оплата', 'Next payment')}</th><th>${L('Oxirgi izoh', 'Последняя заметка', 'Latest note')}</th><th>${L('Ariza', 'Заявка', 'Applied')}</th></tr></thead><tbody>
             ${rows.map(x => `<tr data-club-row="${esc(x.id)}" tabindex="0"><td><b>${esc(x.name || '—')}</b>${dupOf(x, list) ? ` <span class="tag grey">${L('Takror?', 'Дубль?', 'Duplicate?')}</span>` : ''}</td><td>${esc(x.phone || x.email || '—')}${x.contact ? `<br><small class="muted">${esc(REACH[x.contact] || x.contact)}</small>` : ''}</td><td>${clubTag(clubStage(x))}</td><td>${clubStage(x) === 'paid' ? payTag(x.nextPay, today) : '<span class="muted">—</span>'}</td><td class="club-note"><span>${lastNoteOf(x) || '—'}</span></td><td>${dayFmt(new Date(x.at))}</td></tr>`).join('')}
           </tbody></table></div></div>` : `<div class="card muted">${all.length ? L('Bu yerda hech kim yoʻq.', 'Здесь никого нет.', 'Nobody here.') : L('Speaking Club arizalari hali yoʻq.', 'Заявок в Speaking Club пока нет.', 'No Speaking Club applicants yet.')}</div>`}
           <p class="note">${L('Speaking Club aʼzolari saytdan foydalanmaydi: toʻlovdan keyin ularni Telegram guruhiga qoʻshing va keyingi toʻlov sanasini yozib qoʻying. «Qiziqmadi» istalgan bosqichda bosiladi.', 'Участники Speaking Club не пользуются сайтом: после оплаты добавьте их в Telegram-группу и запишите дату следующей оплаты. «Не заинтересован» можно нажать на любом этапе.', 'Speaking Club members don’t use the website: after they pay, add them to the Telegram group and note the next payment date. Not interested can be marked at any step.')}</p>`;
-        bindTracks(v);
+        bindTracks(v); cardify(v);
         v.querySelectorAll('[data-cf]').forEach(b => b.addEventListener('click', () => { clubFilter = b.dataset.cf; RENDER.leads(v); }));
         let ft; v.querySelector('#lead-find').addEventListener('input', e => { clearTimeout(ft); ft = setTimeout(() => { leadFind = e.target.value; RENDER.leads(v).then(() => { const f = v.querySelector('#lead-find'); f.focus(); f.setSelectionRange(f.value.length, f.value.length); }); }, 250); });
         v.querySelectorAll('[data-club-row]').forEach(r => { const go = () => clubDrawer(list.find(x => x.id === r.dataset.clubRow), v); r.addEventListener('click', go); r.addEventListener('keydown', e => { if (e.key === 'Enter') go(); }); });
@@ -1485,7 +1498,7 @@
       };
       /* Academy and Consultations as a list, in the Speaking Club style: filter chips by step, one row per person, click a row for the full card */
       const listView = (v, list) => {
-        const k0 = leadTrack, FL = k0 === 'consult' ? CONSULT_FLOW : FLOW; trackNow = k0;
+        const k0 = leadTrack, FL = k0 === 'consult' ? CONSULT_FLOW : FLOW; trackNow = k0 === 'group' ? 'academy' : k0;
         const today = todayKey(), fq = leadFind.toLowerCase(), cur = listFilter[k0];
         const stOf = x => FL.includes(x.stage) || x.stage === 'lost' ? x.stage : ['access', 'done'].includes(x.stage) ? 'scheduled' : 'reached';
         const all = list.filter(x => trackOf(x) === k0 && (!fq || `${x.name} ${x.phone} ${x.email || ''} ${x.telegram || ''} ${x.message || ''}`.toLowerCase().includes(fq)));
@@ -1496,23 +1509,23 @@
           : (a, b) => FL.indexOf(stOf(a)) - FL.indexOf(stOf(b)) || (a.follow || '9').localeCompare(b.follow || '9') || b.at.localeCompare(a.at));
         const due = all.filter(x => !['scheduled', 'lost'].includes(stOf(x)) && x.follow && x.follow <= today).length;
         const tagOf = k => `<span class="tag ${k === 'applied' ? 'rose' : k === 'lost' ? 'grey' : k === 'scheduled' ? 'ok' : 'blue'}">${STG[k].t()}</span>`;
-        const when = x => x.trial && stOf(x) === 'trial' ? `<br><small class="muted">${L('Sinov', 'Пробный', 'Trial')}: ${dayFmt(new Date(x.trial.start))}, ${timeFmt(new Date(x.trial.start))}${x.trial.teacher ? ' · ' + esc(x.trial.teacher.name) : ''}</small>`
+        const when = x => x.trial && stOf(x) === 'trial' ? `<br><small class="muted">${L('Sinov', 'Пробный', 'Trial')}: ${dayFmt(new Date(x.trial.start))}, ${timeFmt(new Date(x.trial.start))}${x.trial.teacher ? ' · ' + esc(tnm(x.trial.teacher)) : ''}</small>`
           : x.consult && stOf(x) === 'scheduled' ? `<br><small class="muted">${dayFmt(inTz(x.consult.start, x.consult.tz || 'Asia/Tashkent'))}, ${timeFmt(inTz(x.consult.start, x.consult.tz || 'Asia/Tashkent'))}</small>`
           : stOf(x) === 'waitlist' ? `<br><small class="muted">${L('Navbatda', 'В очереди с', 'Waiting since')} ${dayFmt(new Date(since(x)))}</small>` : '';
         const folTag = d => d ? `<span class="${d < today ? 'tag bad' : d === today ? 'tag warn' : ''}">${dayFmt(new Date(d + 'T12:00:00'))}</span>` : '<span class="muted">—</span>';
         const chips = [['open', L('Ochiq', 'Открытые', 'Open')]].concat(FL.map(k => [k, STG[k].t()]), [['lost', STG.lost.t()]]);
-        const empty = k0 === 'consult' ? L('Konsultatsiya arizalari hali yoʻq.', 'Заявок на консультацию пока нет.', 'No consultation applicants yet.') : L('Academy arizalari hali yoʻq.', 'Заявок в Academy пока нет.', 'No Academy applicants yet.');
-        v.innerHTML = `${trackTabs(list)}<div class="lead-tools">
+        const empty = k0 === 'group' ? L('Guruh darslariga ariza hali yoʻq.', 'Заявок на групповые занятия пока нет.', 'No group class applicants yet.') : k0 === 'consult' ? L('Konsultatsiya arizalari hali yoʻq.', 'Заявок на консультацию пока нет.', 'No consultation applicants yet.') : L('Academy arizalari hali yoʻq.', 'Заявок в Academy пока нет.', 'No Academy applicants yet.');
+        v.innerHTML = `${trackTabs(list)}${k0 === 'group' ? `<h3 class="track-title">Shifo Life Academy · ${L('Guruh darslari', 'Групповые занятия', 'Group classes')}</h3>` : ''}<div class="lead-tools">
             <input id="lead-find" type="search" placeholder="${T('Ism, telefon yoki email', 'Имя, телефон или email', 'Name, phone or email')}" value="${esc(leadFind)}" aria-label="Search">
             <button type="button" class="btn btn-p btn-sm" data-lead-add>${I('plus')}${L('Ariza qoʻshish', 'Добавить заявку', 'Add a lead')}</button>
           </div>
           <div class="club-filters" role="group" aria-label="${T('Bosqich', 'Этап', 'Step')}">${chips.map(([k, t]) => `<button type="button" class="chip-btn" data-lf="${k}" aria-pressed="${cur === k}">${t} <b>${cnt(k)}</b></button>`).join('')}</div>
           ${due ? `<p class="club-due"><span class="tag bad">${I('clock')}${L(`Bugun ${due} ta qayta aloqa`, `Связаться сегодня: ${due}`, `${due} to follow up today`)}</span></p>` : ''}
-          ${rows.length ? `<div class="card" style="padding:8px 12px"><div class="tbl-wrap"><table class="tbl club-tbl"><thead><tr><th>${L('Ism', 'Имя', 'Name')}</th><th>${L('Aloqa', 'Связь', 'Contact')}</th><th>${L('Yoʻnalish', 'Направление', 'Interest')}</th><th>${L('Bosqich', 'Этап', 'Step')}</th><th>${L('Qayta aloqa', 'Связаться', 'Follow up')}</th><th>${L('Oxirgi izoh', 'Последняя заметка', 'Latest note')}</th><th>${L('Ariza', 'Заявка', 'Applied')}</th></tr></thead><tbody>
+          ${rows.length ? `<div class="card" style="padding:8px 12px"><div class="tbl-wrap"><table class="tbl club-tbl tbl-cards"><thead><tr><th>${L('Ism', 'Имя', 'Name')}</th><th>${L('Aloqa', 'Связь', 'Contact')}</th><th>${L('Yoʻnalish', 'Направление', 'Interest')}</th><th>${L('Bosqich', 'Этап', 'Step')}</th><th>${L('Qayta aloqa', 'Связаться', 'Follow up')}</th><th>${L('Oxirgi izoh', 'Последняя заметка', 'Latest note')}</th><th>${L('Ariza', 'Заявка', 'Applied')}</th></tr></thead><tbody>
             ${rows.map(x => `<tr data-list-row="${esc(x.id)}" tabindex="0"><td><b>${esc(x.name || '—')}</b>${dupOf(x, list) ? ` <span class="tag grey">${L('Takror?', 'Дубль?', 'Duplicate?')}</span>` : ''}${x.attempts ? ` <span class="tag warn">${x.attempts} ${L('urinish', 'попыт.', x.attempts === 1 ? 'attempt' : 'attempts')}</span>` : ''}</td><td>${esc(x.phone || x.email || '—')}${x.contact ? `<br><small class="muted">${esc(REACH[x.contact] || x.contact)}</small>` : ''}</td><td>${esc((SUB[x.interest] || interestTxt(x.interest)).replace(/^Academy · /, ''))}${x.format === 'group' ? ` <span class="tag rose">${L('Guruh', 'Группа', 'Group')}</span>` : ''}</td><td>${tagOf(stOf(x))}${when(x)}</td><td>${['scheduled', 'lost'].includes(stOf(x)) ? '<span class="muted">—</span>' : folTag(x.follow)}</td><td class="club-note"><span>${lastNoteOf(x) || '—'}</span></td><td>${dayFmt(new Date(x.at))}</td></tr>`).join('')}
           </tbody></table></div></div>` : `<div class="card muted">${all.length ? L('Bu yerda hech kim yoʻq.', 'Здесь никого нет.', 'Nobody here.') : empty}</div>`}
           <p class="note">${k0 === 'consult' ? L('Qatorni bosing: izohlar, toʻlov va konsultatsiyaga yozish shu yerda.', 'Нажмите на строку: заметки, оплата и запись на консультацию там.', 'Click a row for notes, the payment and booking the consultation.') : L('Qatorni bosing: izohlar, sinovga yozish va talaba qilish shu yerda.', 'Нажмите на строку: заметки, запись на пробный и зачисление там.', 'Click a row for notes, booking the trial and enrolling.')}</p>`;
-        bindTracks(v);
+        bindTracks(v); cardify(v);
         v.querySelectorAll('[data-lf]').forEach(b => b.addEventListener('click', () => { listFilter[k0] = b.dataset.lf; RENDER.leads(v); }));
         let ft; v.querySelector('#lead-find').addEventListener('input', e => { clearTimeout(ft); ft = setTimeout(() => { leadFind = e.target.value; RENDER.leads(v).then(() => { const f = v.querySelector('#lead-find'); f.focus(); f.setSelectionRange(f.value.length, f.value.length); }); }, 250); });
         v.querySelectorAll('[data-list-row]').forEach(r => { const go = () => leadDrawer(list.find(x => x.id === r.dataset.listRow), v); r.addEventListener('click', go); r.addEventListener('keydown', e => { if (e.key === 'Enter') go(); }); });
@@ -1523,7 +1536,7 @@
         let list; try { list = await getLeads(); } catch (e) { v.innerHTML = failed(e); return; }
         leadCount();
         if (leadTrack === 'club') return clubView(v, list);
-        if (leadTrack === 'academy' || leadTrack === 'consult') return listView(v, list);
+        if (['academy', 'group', 'consult'].includes(leadTrack)) return listView(v, list);
         trackNow = leadTrack; const FL = leadTrack === 'consult' ? CONSULT_FLOW : leadTrack === 'other' ? OTHER_FLOW : FLOW;
         if (!FL.includes(leadStage) && leadStage !== 'lost') leadStage = 'applied';
         const today = todayKey(), fq = leadFind.toLowerCase();
@@ -1541,7 +1554,7 @@
             <p class="lc-phone">${esc(x.phone || x.email || '—')}${x.contact ? ` <span class="muted">· ${esc(REACH[x.contact] || x.contact)}</span>` : ''}</p>
             ${lastNote(x) && !(x.trial && x.stage === 'confirmed' && /^Trial booked:/.test(lastNote(x))) ? `<p class="lc-note"><span>${lastNote(x)}</span></p>` : ''}
             ${x.follow ? `<p class="lc-follow${x.follow < today ? ' late' : x.follow === today ? ' today' : ''}">${I('clock')}<span>${L('Qayta aloqa', 'Связаться', 'Follow up')}: ${dayFmt(new Date(x.follow + 'T12:00:00'))}</span></p>` : ''}
-            ${x.trial && x.stage === 'confirmed' ? `<p class="lc-trial">${I('video')}<span>${L('Sinov', 'Пробный', 'Trial')}: ${dayFmt(new Date(x.trial.start))}, ${timeFmt(new Date(x.trial.start))}${x.trial.teacher ? ' · ' + esc(x.trial.teacher.name) : ''}</span></p>` : ''}
+            ${x.trial && x.stage === 'confirmed' ? `<p class="lc-trial">${I('video')}<span>${L('Sinov', 'Пробный', 'Trial')}: ${dayFmt(new Date(x.trial.start))}, ${timeFmt(new Date(x.trial.start))}${x.trial.teacher ? ' · ' + esc(tnm(x.trial.teacher)) : ''}</span></p>` : ''}
             ${x.consult && x.stage === 'scheduled' ? `<p class="lc-trial">${I('calendar')}<span>${L('Konsultatsiya', 'Консультация', 'Consultation')}: ${dayFmt(inTz(x.consult.start, x.consult.tz || 'Asia/Tashkent'))}, ${timeFmt(inTz(x.consult.start, x.consult.tz || 'Asia/Tashkent'))} (${(TZNAME[x.consult.tz] || TZNAME['Asia/Tashkent'])()})</span></p>` : ''}
             <div class="lc-act">${x.stage === 'waitlist' ? `<button type="button" class="btn btn-p btn-sm" data-consult="${esc(x.id)}">${I('calendar')}${L('Konsultatsiyaga yozish', 'Записать на консультацию', 'Book consultation')}</button>` : ''}${x.stage === 'reached' && canTrial(x) ? `<button type="button" class="btn btn-p btn-sm" data-trial="${esc(x.id)}">${I('video')}${L('Sinovga yozish', 'Записать на пробный', 'Book trial')}</button>` : canEnrol(x) ? `<button type="button" class="btn btn-p btn-sm" data-enrol="${esc(x.id)}">${I('user-plus')}${L('Talaba qilish', 'Зачислить', 'Enrol')}</button>` : nx ? `<button type="button" class="btn btn-p btn-sm" data-next="${esc(x.id)}">${STG[nx].t()}</button>` : ''}${['applied', 'reached'].includes(x.stage) ? `<button type="button" class="btn btn-s btn-sm" data-noanswer="${esc(x.id)}">${L('Javob yoʻq', 'Нет ответа', 'No answer')}</button>` : ''}</div>
           </article>`; };
@@ -1819,8 +1832,8 @@
             <div class="row2"><label>Email<input name="email" type="email" maxlength="120"></label>
             <label>${L('Telefon yoki Telegram', 'Телефон или Telegram', 'Phone or Telegram')}<input name="phone" maxlength="60" placeholder="+998 … / @username"></label></div>
             <label>${L('Qayerdan', 'Откуда', 'Source')}<select name="source">${['instagram', 'telegram', 'phone', 'referral', 'website', 'other'].map(k => `<option value="${k}">${({ website: T('Sayt', 'Сайт', 'Website'), instagram: 'Instagram', telegram: 'Telegram', phone: T('Qoʻngʻiroq', 'Звонок', 'Phone call'), referral: T('Tavsiya', 'Рекомендация', 'Referral'), other: T('Boshqa', 'Другое', 'Other') })[k]}</option>`).join('')}</select></label>
-            <label>${L('Yoʻnalish', 'Направление', 'Interest')}<select name="interest">${Object.entries(GROUPS).concat(Object.entries(SUB).filter(([k]) => k.startsWith('academy-')).map(([k]) => [k, interestTxt(k)])).map(([k, t]) => `<option value="${k}"${k === ({ club: 'academy-club', academy: 'academy', consult: 'abroad', other: 'other' }[leadTrack]) ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
-            <label>${L('Qanday oʻqiydi', 'Формат', 'How they want to study')}<select name="format"><option value="">—</option><option value="one">${T('Yakka (1:1)', 'Индивидуально (1:1)', 'One-on-one')}</option><option value="group">${T('Guruhda', 'В группе', 'In a group')}</option></select></label>
+            <label>${L('Yoʻnalish', 'Направление', 'Interest')}<select name="interest">${Object.entries(GROUPS).concat(Object.entries(SUB).filter(([k]) => k.startsWith('academy-')).map(([k]) => [k, interestTxt(k)])).map(([k, t]) => `<option value="${k}"${k === ({ club: 'academy-club', academy: 'academy', group: 'academy-general', consult: 'abroad', other: 'other' }[leadTrack]) ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
+            <label>${L('Qanday oʻqiydi', 'Формат', 'How they want to study')}<select name="format"><option value="">—</option><option value="one">${T('Yakka (1:1)', 'Индивидуально (1:1)', 'One-on-one')}</option><option value="group"${leadTrack === 'group' ? ' selected' : ''}>${T('Guruhda', 'В группе', 'In a group')}</option></select></label>
             <label>${L('Izoh', 'Заметка', 'Note')}<textarea name="note" rows="3" maxlength="1000"></textarea></label>
             <p class="form-msg"></p><button class="btn btn-p" type="submit">${I('check')}${L('Qoʻshish', 'Добавить', 'Add')}</button>
           </form>`);
@@ -1852,9 +1865,9 @@
           const recv = x => { const pay = x.row.pay; return !pay ? '<span class="muted">—</span>' : pay.paid ? `${dt(pay.paid)}${pay.status !== 'paid' ? `<br>${PT[pay.status]}` : ''}` : PT[pay.status]; };
           const nextP = x => { const d = x.row.pay && x.row.pay.next; return d ? `<span class="${d < today ? 'tag bad' : d <= soon ? 'tag warn' : ''}">${dt(d)}</span>` : '<span class="muted">—</span>'; };
           const rows = people.slice().sort((a, b) => ((a.row.teacher || {}).name || '~').localeCompare((b.row.teacher || {}).name || '~') || (a.st.name || '').localeCompare(b.st.name || ''));
-          body = `<div class="card" style="padding:8px 12px"><div class="tbl-wrap"><table class="tbl crm"><thead><tr><th>${L('Talaba', 'Студент', 'Student')}</th><th>${L('Oʻqituvchi', 'Преподаватель', 'Teacher')}</th><th>${L('Paket', 'Пакет', 'Package')}</th>${isMoney ? `<th>${L('Oyiga', 'В месяц', 'Per month')}</th>` : ''}<th>${L('Oyiga soat', 'Часов в месяц', 'Hours a month')}</th><th>${L('Qoldi', 'Осталось', 'Left')}<small> ${UNIT('teach')}</small></th>${isMoney ? `<th>${L('Toʻlov olindi', 'Оплата получена', 'Payment received')}</th><th>${L('Keyingi toʻlov', 'Следующая оплата', 'Next payment')}</th>` : ''}<th></th></tr></thead><tbody>
+          body = `<div class="card" style="padding:8px 12px"><div class="tbl-wrap"><table class="tbl crm tbl-cards"><thead><tr><th>${L('Talaba', 'Студент', 'Student')}</th><th>${L('Oʻqituvchi', 'Преподаватель', 'Teacher')}</th><th>${L('Paket', 'Пакет', 'Package')}</th>${isMoney ? `<th>${L('Oyiga', 'В месяц', 'Per month')}</th>` : ''}<th>${L('Oyiga soat', 'Часов в месяц', 'Hours a month')}</th><th>${L('Qoldi', 'Осталось', 'Left')}<small> ${UNIT('teach')}</small></th>${isMoney ? `<th>${L('Toʻlov olindi', 'Оплата получена', 'Payment received')}</th><th>${L('Keyingi toʻlov', 'Следующая оплата', 'Next payment')}</th>` : ''}<th></th></tr></thead><tbody>
             ${rows.map(x => { const m = x.row.month; return `<tr class="click" data-crm-open="${esc(x.st.id)}" tabindex="0"><td><b>${esc(x.st.name || x.st.email)}</b>${x.st.level ? ` <span class="tag rose">${x.st.level.toUpperCase()}</span>` : ''}${x.row.toMark ? `<br><span class="tag warn">${x.row.toMark} ${L('belgilanmagan', 'не отмечено', 'to mark')}</span>` : ''}</td>
-              <td>${x.row.teacher ? esc(x.row.teacher.name) : '<span class="muted">—</span>'}</td><td>${m && m.pkg ? esc(pk(m.pkg) || m.name) : `<span class="tag grey">${L('Paketsiz', 'Без пакета', 'No package')}</span>`}</td>
+              <td>${x.row.teacher ? esc(tnm(x.row.teacher)) : '<span class="muted">—</span>'}</td><td>${m && m.pkg ? esc(pk(m.pkg) || m.name) : `<span class="tag grey">${L('Paketsiz', 'Без пакета', 'No package')}</span>`}</td>
               ${isMoney ? `<td>${perMonth(x)}</td>` : ''}<td>${hoursOf(m)}</td><td>${left(m, 'teach')}</td>${isMoney ? `<td>${recv(x)}</td><td>${nextP(x)}</td>` : ''}<td class="go"></td></tr>`; }).join('') || `<tr><td colspan="9" class="muted">${L('Talabalar yoʻq.', 'Студентов нет.', 'No students.')}</td></tr>`}
             </tbody></table></div></div>
             <p class="note">${isMoney ? L('Paket, summa va sanalarni talaba sahifasidagi «Toʻlovlar»da kiriting: «Toʻlov olingan sana» kiritilsa, keyingi toʻlov sanasi oʻzi chiqadi. Qizil: toʻlov muddati oʻtgan. Toʻq sariq: 3 kun ichida.', 'Пакет, сумму и даты вносите в «Оплатах» на странице студента: после даты получения оплаты дата следующей подставится сама. Красный: оплата просрочена. Оранжевый: в течение 3 дней.', 'Enter the package, amount and dates under Payments on the student’s page: once the received date is in, the next payment date fills itself. Red: payment overdue. Amber: due within 3 days.') : L('Qizil: paketdan ortiq ishlatilgan. Toʻq sariq: 2 soat yoki kamroq qoldi. Bosib talaba sahifasini oching.', 'Красный: использовано сверх пакета. Оранжевый: осталось 2 ч или меньше. Нажмите, чтобы открыть студента.', 'Red: used beyond the package. Amber: 2 hours or less left. Click a row to open the student.')}</p>`;
@@ -1866,7 +1879,7 @@
           C.teachers.forEach(t => { const r = TT[t.id] = TT[t.id] || { id: t.id, name: t.name, kids: [], lessons: 0, hours: 0, late: 0 }; r.lessons = t.lessons; r.hours = t.teach + t.speak; r.late = t.late; if (!r.name) r.name = t.name; });
           const TL = Object.values(TT).sort((a, b) => b.hours - a.hours || (a.name || '').localeCompare(b.name || ''));
           const sum = k => TL.reduce((n, t) => n + (k === 'kids' ? t.kids.length : t[k]), 0);
-          body = TL.length ? `<div class="card" style="padding:8px 12px"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${L('Oʻqituvchi', 'Преподаватель', 'Teacher')}</th><th>${L('Talabalari', 'Студенты', 'Students')}</th><th>${L('Oʻtilgan darslar', 'Проведено занятий', 'Lessons taught')}</th><th>${L('Oʻtilgan soat', 'Проведено часов', 'Hours taught')}</th><th>${L('Qoldirilgan', 'Пропущено', 'Missed')}</th></tr></thead><tbody>
+          body = TL.length ? `<div class="card" style="padding:8px 12px"><div class="tbl-wrap"><table class="tbl tbl-cards"><thead><tr><th>${L('Oʻqituvchi', 'Преподаватель', 'Teacher')}</th><th>${L('Talabalari', 'Студенты', 'Students')}</th><th>${L('Oʻtilgan darslar', 'Проведено занятий', 'Lessons taught')}</th><th>${L('Oʻtilgan soat', 'Проведено часов', 'Hours taught')}</th><th>${L('Qoldirilgan', 'Пропущено', 'Missed')}</th></tr></thead><tbody>
             ${TL.map(t => `<tr><td><b>${esc(t.name || '—')}</b><br><small class="muted">${t.kids.length} ${L('talaba', 'студ.', t.kids.length === 1 ? 'student' : 'students')}</small></td><td class="tt-kids">${t.kids.length ? t.kids.sort().map(esc).join(', ') : '<span class="muted">—</span>'}</td><td>${t.lessons}</td><td><b>${num(t.hours)}</b></td><td>${t.late ? `<span class="tag warn">${t.late}</span>` : '0'}</td></tr>`).join('')}
             ${TL.length > 1 ? `<tr class="tbl-total"><td><b>${L('Jami', 'Итого', 'Total')}</b></td><td><b>${sum('kids')}</b></td><td><b>${sum('lessons')}</b></td><td><b>${num(sum('hours'))}</b></td><td><b>${sum('late')}</b></td></tr>` : ''}</tbody></table></div></div>
             <p class="note">${L('Soatlar tanlangan oyda faqat oʻtilgan darslardan hisoblanadi. <b>Qoldirilgan</b>: talaba kech bekor qilgan yoki ogohlantirmasdan kelmagan darslar (soatga qoʻshilmaydi). Oyni yuqoridan tanlang.', 'Часы считаются только по проведённым занятиям выбранного месяца. <b>Пропущено</b>: занятия, которые студент отменил поздно или пропустил без предупреждения (в часы не входят). Месяц выбирается сверху.', 'Hours count taught lessons only, in the month chosen above. <b>Missed</b>: lessons the student cancelled late or skipped without notice (not counted in hours).')}</p>`
@@ -1948,9 +1961,10 @@
             <div class="card kpi"><p class="k">${I('alert')}${L('Kam qolgan', 'Заканчивается', 'Running low')}</p><b>${people.filter(low).length}</b><small>${L('2 soat yoki kamroq qoldi', 'осталось 2 ч или меньше', '2 hours or less left')}</small></div>
             <div class="card kpi"><p class="k">${I('clock')}${L('Belgilanmagan', 'Не отмечено', 'To mark')}</p><b>${toMark}</b><small>${L('oʻtgan, belgilanmagan darslar', 'прошли, но не отмечены', 'past lessons not marked')}</small></div>
           </div>
-          <div class="mini-tabs" role="tablist" style="margin-top:18px">${tabs.map(([k, t]) => `<button type="button" role="tab" data-crm-tab="${k}" aria-selected="${k === crmTab}">${t}</button>`).join('')}</div>
+          <div class="mini-tabs wrap-tabs" role="tablist" style="margin-top:18px">${tabs.map(([k, t]) => `<button type="button" role="tab" data-crm-tab="${k}" aria-selected="${k === crmTab}">${t}</button>`).join('')}</div>
           ${body}`;
         v.querySelectorAll('[data-mshift]').forEach(b => b.addEventListener('click', () => { crmMonth = shiftMonth(crmMonth, +b.dataset.mshift); RENDER.crm(v); }));
+        cardify(v);
         v.querySelectorAll('[data-crm-tab]').forEach(b => b.addEventListener('click', () => { crmTab = b.dataset.crmTab; RENDER.crm(v); }));
         v.querySelectorAll('[data-crm-open]').forEach(tr => { const go = () => { openStudent = tr.dataset.crmOpen; studentPage.tab = 'payments'; rendered.students = false; location.hash = 'students'; }; tr.addEventListener('click', go); tr.addEventListener('keydown', e => { if (e.key === 'Enter') go(); }); });
         if (CS && !CS.err) {
@@ -2213,7 +2227,7 @@
             const toMark = S.schedule.filter(unmarked).length;
             const TTs = S.timetable && S.timetable.slots && S.timetable.slots.length ? S.timetable : null, nm = nextMonthKey();
             const ttCard = `<div class="card tt-card" style="margin-bottom:18px"><div class="card-h"><h3>${L('Haftalik jadval', 'Расписание на неделю', 'Weekly timetable')}</h3><div class="btn-row"><button type="button" class="btn ${TTs ? 'btn-s' : 'btn-p'} btn-sm" data-tt-edit>${I('edit')}${TTs ? L('Oʻzgartirish', 'Изменить', 'Change') : L('Jadval tuzish', 'Составить расписание', 'Set a timetable')}</button></div></div>
-              ${TTs ? `<div class="tt-chips">${ttChips(TTs)}</div><p class="muted" style="margin-top:10px;font-size:.88rem">${L('Vaqt', 'Время', 'Times')}: ${esc(tzName(TTs.tz))}${TTs.teacher ? ' · ' + esc(TTs.teacher.name) : ''} · ${L('darslar oʻzi davom etadi', 'занятия продолжаются сами', 'lessons keep coming by themselves')}</p>` : `<p class="muted">${L('Kunlar va vaqtni bir marta tanlang: darslar 5 hafta oldinga qoʻshiladi va oʻzi davom etadi. Istalgan darsni alohida oʻzgartirish mumkin.', 'Выберите дни и время один раз: занятия добавятся на 5 недель вперёд и дальше будут добавляться сами. Любое занятие можно изменить отдельно.', 'Pick the days and times once: lessons are added 5 weeks ahead and keep coming by themselves. You can still change any single lesson.')}</p>`}</div>`;
+              ${TTs ? `<div class="tt-chips">${ttChips(TTs)}</div><p class="muted" style="margin-top:10px;font-size:.88rem">${L('Vaqt', 'Время', 'Times')}: ${esc(tzName(TTs.tz))}${TTs.teacher ? ' · ' + esc(tnm(TTs.teacher)) : ''} · ${L('darslar oʻzi davom etadi', 'занятия продолжаются сами', 'lessons keep coming by themselves')}</p>` : `<p class="muted">${L('Kunlar va vaqtni bir marta tanlang: darslar 5 hafta oldinga qoʻshiladi va oʻzi davom etadi. Istalgan darsni alohida oʻzgartirish mumkin.', 'Выберите дни и время один раз: занятия добавятся на 5 недель вперёд и дальше будут добавляться сами. Любое занятие можно изменить отдельно.', 'Pick the days and times once: lessons are added 5 weeks ahead and keep coming by themselves. You can still change any single lesson.')}</p>`}</div>`;
             body = `${next[0] ? `<div style="margin-bottom:18px">${nextCard({ ...next[0], student: s.id }, true, '')}</div>` : ''}${ttCard}<div class="card"><div class="card-h"><h3>${L('Keyingi darslar', 'Ближайшие занятия', 'Upcoming lessons')}</h3><button type="button" class="btn btn-p btn-sm" data-add-lesson>${I('calendar')}${L('Dars qoʻshish', 'Добавить занятие', 'Add a lesson')}</button></div>
               ${next.length ? capList(next, l => lessonItem(l, actions(l))) : `<p class="muted">${L('Rejalashtirilgan dars yoʻq.', 'Нет запланированных занятий.', 'No lessons planned.')}</p>`}</div>
               ${past.length ? `<div class="card" style="margin-top:18px"><div class="card-h"><h3>${L('Oʻtgan darslar', 'Прошедшие занятия', 'Past lessons')}</h3>${toMark ? `<span class="tag warn">${toMark} ${L('belgilanmagan', 'не отмечено', 'to mark')}</span>` : ''}</div><ul class="list lessons-past">${past.slice(0, 30).map(l => lessonItem(l, actions(l))).join('')}</ul></div>` : ''}`;
