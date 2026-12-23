@@ -1338,13 +1338,13 @@
       };
       const getCrm = async m => crmCache[m] || (crmCache[m] = await api('crm', { params: { month: m, ...(await idsParam()) } }));
       const shiftMonth = (m, d) => { const [y, mo] = m.split('-').map(Number), x = new Date(Date.UTC(y, mo - 1 + d, 15)); return x.toISOString().slice(0, 7); };
-      /* ---------- the student funnel: Applied → Reached → Confirmed → Trial arranged → Payment instructions sent → Payment received → Enrolled ---------- */
-      const FLOW = ['applied', 'reached', 'confirmed', 'trial', 'payinfo', 'paid', 'scheduled'];
+      /* ---------- the student funnel: Applied → Reached → Trial arranged → Payment instructions sent → Payment received → Enrolled ---------- */
+      const FLOW = ['applied', 'reached', 'trial', 'payinfo', 'paid', 'scheduled'];
       const CONSULT_FLOW = ['applied', 'reached', 'paid', 'waitlist', 'scheduled'], OTHER_FLOW = ['applied', 'reached', 'done'];
       let trackNow = 'academy';   // which funnel is being drawn: some steps read differently in each
       const STG = {
         applied: { t: () => L('Ariza keldi', 'Заявка', 'Applied'), tt: () => T('Ariza keldi', 'Заявка', 'Applied'), hint: () => L('Bogʻlaning', 'Свяжитесь', 'Reach out'), ic: 'mail' },
-        reached: { t: () => L('Bogʻlanildi', 'Связались', 'Reached'), tt: () => T('Bogʻlanildi', 'Связались', 'Reached'), hint: () => trackNow === 'consult' ? L('Toʻlovni oling', 'Получите оплату', 'Take the payment') : trackNow === 'other' ? L('Savoliga javob bering', 'Ответьте на вопрос', 'Answer their question') : L('Roziligini oling', 'Получите согласие', 'Get their yes'), ic: 'phone' },
+        reached: { t: () => L('Bogʻlanildi', 'Связались', 'Reached'), tt: () => T('Bogʻlanildi', 'Связались', 'Reached'), hint: () => trackNow === 'consult' ? L('Toʻlovni oling', 'Получите оплату', 'Take the payment') : trackNow === 'other' ? L('Savoliga javob bering', 'Ответьте на вопрос', 'Answer their question') : trackNow === 'club' ? L('Toʻlov yoʻriqnomasini yuboring', 'Отправьте реквизиты для оплаты', 'Send the payment instructions') : L('Sinov darsini belgilang', 'Назначьте пробный урок', 'Arrange the trial'), ic: 'phone' },
         confirmed: { t: () => L('Tasdiqladi', 'Подтвердил', 'Confirmed'), tt: () => T('Tasdiqladi', 'Подтвердил', 'Confirmed'), hint: () => trackNow === 'club' ? L('Toʻlov yoʻriqnomasini yuboring', 'Отправьте реквизиты для оплаты', 'Send the payment instructions') : L('Sinov darsini belgilang', 'Назначьте пробный урок', 'Arrange the trial'), ic: 'check' },
         trial: { t: () => L('Sinov belgilandi', 'Пробный назначен', 'Trial arranged'), tt: () => T('Sinov belgilandi', 'Пробный назначен', 'Trial arranged'), hint: () => L('Toʻlov yoʻriqnomasini yuboring', 'Отправьте реквизиты для оплаты', 'Send the payment instructions'), ic: 'calendar' },
         payinfo: { t: () => L('Toʻlov yoʻriqnomasi yuborildi', 'Реквизиты отправлены', 'Payment instructions sent'), tt: () => T('Toʻlov yoʻriqnomasi yuborildi', 'Реквизиты отправлены', 'Payment instructions sent'), hint: () => L('Toʻlovni tekshiring', 'Проверьте оплату', 'Check the payment'), ic: 'send' },
@@ -1407,10 +1407,10 @@
       const trackTabs = list => `<div class="mini-tabs track-tabs" role="tablist" aria-label="${T('Voronka', 'Воронка', 'Funnel')}">${[['academy', 'Shifo Academy'], ['club', 'Speaking Club'], ['consult', L('Konsultatsiyalar', 'Консультации', 'Consultations')], ['other', L('Boshqa savollar', 'Другие вопросы', 'Other questions')]].map(([k, t]) => { const n = list.filter(x => trackOf(x) === k && x.stage === 'applied').length; return `<button type="button" role="tab" data-track="${k}" aria-selected="${leadTrack === k}">${t}${n ? ` <span class="tt-n">${n}</span>` : ''}</button>`; }).join('')}</div>`;
       const bindTracks = v => v.querySelectorAll('[data-track]').forEach(b => b.addEventListener('click', () => { leadTrack = b.dataset.track; leadStage = 'applied'; RENDER.leads(v); }));
       const lastNoteOf = x => { const h = (x.history || []).slice().reverse().find(e => e.note); return h ? noteTxt(h.note) : x.message ? esc(x.message) : ''; };
-      // Speaking Club: Applied → Reached → Confirmed → Payment instructions sent → Payment received; then the next payment date
-      const CLUB_FLOW = ['applied', 'reached', 'confirmed', 'payinfo', 'paid'];
-      const clubStage = x => CLUB_FLOW.includes(x.stage) || x.stage === 'lost' ? x.stage : ['scheduled', 'access'].includes(x.stage) ? 'paid' : x.stage === 'waitlist' ? 'applied' : 'confirmed';
-      const CLUB_NEXT = { applied: () => STG.reached.t(), reached: () => STG.confirmed.t(), confirmed: () => STG.payinfo.t(), payinfo: () => STG.paid.t() };
+      // Speaking Club: Applied → Reached → Payment instructions sent → Payment received; then the next payment date
+      const CLUB_FLOW = ['applied', 'reached', 'payinfo', 'paid'];
+      const clubStage = x => CLUB_FLOW.includes(x.stage) || x.stage === 'lost' ? x.stage : ['scheduled', 'access'].includes(x.stage) ? 'paid' : x.stage === 'waitlist' ? 'applied' : 'reached';
+      const CLUB_NEXT = { applied: () => STG.reached.t(), reached: () => STG.payinfo.t(), payinfo: () => STG.paid.t() };
       const clubTag = k => `<span class="tag ${k === 'applied' ? 'rose' : k === 'lost' ? 'grey' : k === 'paid' ? 'ok' : 'blue'}">${STG[k].t()}</span>`;
       const payTag = (d, today) => { if (!d) return '<span class="muted">—</span>'; const soon = new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 10); return `<span class="${d < today ? 'tag bad' : d <= soon ? 'tag warn' : ''}">${dayFmt(new Date(d + 'T12:00:00'))}</span>`; };
       const clubView = (v, list) => {
@@ -1592,8 +1592,8 @@
             <p class="form-msg"></p>
             <div class="btn-row lead-btns">
               ${ld.stage === 'waitlist' || (ld.stage === 'scheduled' && ld.consult) ? `<button class="btn btn-p" type="button" data-consult-open>${I('calendar')}${ld.consult ? L('Konsultatsiya vaqtini oʻzgartirish', 'Перенести консультацию', 'Move the consultation') : L('Konsultatsiyaga yozish', 'Записать на консультацию', 'Book consultation')}</button>` : ''}
-              ${canTrial(ld) ? `<button class="btn ${ld.stage === 'confirmed' && !ld.trial ? 'btn-p' : 'btn-s'}" type="button" data-trial-open>${I('video')}${ld.trial ? L('Sinov vaqtini oʻzgartirish', 'Изменить время пробного', 'Change trial time') : L('Sinovga yozish', 'Записать на пробный', 'Book trial')}</button>` : ''}
-              ${ld.stage === 'confirmed' && canTrial(ld) ? '' : canEnrol(ld) ? `<button class="btn btn-p" type="button" data-enrol-open>${I('user-plus')}${L('Talaba qilish', 'Зачислить', 'Enrol')}</button>` : nextOf(ld.stage, ld) ? `<button class="btn btn-p" type="submit" data-go="${nextOf(ld.stage, ld)}">${STG[nextOf(ld.stage, ld)].t()} </button>` : ''}
+              ${canTrial(ld) ? `<button class="btn ${['reached', 'confirmed'].includes(ld.stage) && !ld.trial ? 'btn-p' : 'btn-s'}" type="button" data-trial-open>${I('video')}${ld.trial ? L('Sinov vaqtini oʻzgartirish', 'Изменить время пробного', 'Change trial time') : L('Sinovga yozish', 'Записать на пробный', 'Book trial')}</button>` : ''}
+              ${['reached', 'confirmed'].includes(ld.stage) && canTrial(ld) ? '' : canEnrol(ld) ? `<button class="btn btn-p" type="button" data-enrol-open>${I('user-plus')}${L('Talaba qilish', 'Зачислить', 'Enrol')}</button>` : nextOf(ld.stage, ld) ? `<button class="btn btn-p" type="submit" data-go="${nextOf(ld.stage, ld)}">${STG[nextOf(ld.stage, ld)].t()} </button>` : ''}
               <button class="btn btn-s" type="submit" data-go="">${I('check')}${L('Izohni saqlash', 'Сохранить заметку', 'Save note')}</button>
               ${['applied', 'reached'].includes(ld.stage) ? `<button class="btn btn-s" type="submit" data-go="noanswer">${L('Javob yoʻq', 'Нет ответа', 'No answer')}</button>` : ''}
             </div>
