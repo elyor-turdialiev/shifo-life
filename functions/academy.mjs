@@ -71,12 +71,14 @@ const DEFAULT_PACKAGES = [
 const ADDED = ['club', 'sat', 'extra-lesson', 'sat-test'];   // packages added after lists were first saved: shown until a list that knows them is saved
 const UNL = -1;
 /* the student funnel: website applications and leads added by hand */
-const STAGES = ['applied', 'reached', 'confirmed', 'trial', 'paid', 'scheduled', 'lost', 'waitlist', 'access', 'done'];   // done: other questions answered   // access: Speaking Club only (applied, reached, paid, access granted)   // waitlist: waiting for a consultation slot
+const STAGES = ['applied', 'reached', 'confirmed', 'trial', 'payinfo', 'paid', 'scheduled', 'lost', 'waitlist', 'access', 'done'];   // trial: trial arranged   // payinfo: payment instructions sent   // done: other questions answered   // access: Speaking Club only (applied, reached, paid, access granted)   // waitlist: waiting for a consultation slot
 const OLD_STAGE = { new: 'applied', attempt1: 'applied', attempt2: 'applied', attempt3: 'applied', enrolled: 'scheduled' };
 const leadOut = l => l && OLD_STAGE[l.stage] ? { ...l, stage: OLD_STAGE[l.stage], attempts: l.attempts || (+String(l.stage).replace(/\D/g, '') || 0) } : l;
 const CLOSED = ['scheduled', 'lost', 'access', 'done'];
 const SOURCES = ['website', 'instagram', 'telegram', 'phone', 'referral', 'other'];
 const addMonth = (m, i) => { const [y, mo] = m.split('-').map(Number), t = y * 12 + (mo - 1) + i; return `${Math.floor(t / 12)}-${String(t % 12 + 1).padStart(2, '0')}`; };
+// the next payment date: the same day, n months after the payment was received
+const dueAfter = (d, n) => { const x = new Date(d + 'T12:00:00Z'), day = x.getUTCDate(); x.setUTCDate(1); x.setUTCMonth(x.getUTCMonth() + n); x.setUTCDate(Math.min(day, new Date(Date.UTC(x.getUTCFullYear(), x.getUTCMonth() + 1, 0)).getUTCDate())); return x.toISOString().slice(0, 10); };
 const lengthOf = P => Math.min(12, Math.max(1, Math.round(+(P && P.months) || 1)));
 /* the months each package payment covers: { 'YYYY-MM': { pay, P, i } } */
 function coverage(pkgs, payments) {
@@ -583,7 +585,7 @@ export default async (req) => {
           const past = schedule.filter(l => Date.parse(l.start) < now), next = schedule.find(l => Date.parse(l.start) >= now);
           rows[sid] = { teacher: assign[sid] || null, month: cur, next: next ? next.start : null, last: past.length ? past[past.length - 1].start : null,
             toMark: past.filter(l => !l.status || l.status === 'planned').length,
-            ...(me.money ? { pay: pay ? { status: pay.status, amount: pay.amount, pkg: pay.pkg || '', ...(prepaid ? { prepaid: true, from: pay.month } : {}) } : null } : {}) };
+            ...(me.money ? { pay: pay ? { status: pay.status, amount: pay.amount, pkg: pay.pkg || '', paid: pay.paid || '', next: pay.next || '', ...(prepaid ? { prepaid: true, from: pay.month } : {}) } : null } : {}) };
           if (me.money && pay && !prepaid) { totals[pay.status] = r2((totals[pay.status] || 0) + (+pay.amount || 0)); totals.count++; }
           schedule.filter(l => counted(l) && monthKey(l.start) === month).forEach(l => {
             const t = l.teacher || assign[sid] || { id: '-', name: '' };
@@ -875,8 +877,8 @@ export default async (req) => {
       if (leadId) {
         lead = leadOut(await store.get(`leads/${leadId}`, { type: 'json' }));
         if (lead) {
-          lead.history = (lead.history || []).concat({ at: now, by, ...(lead.stage !== 'confirmed' ? { from: lead.stage, to: 'confirmed' } : {}), note: `Trial booked: ${whenIn(start, A.tz, 'en-GB')} ${cityOf(A.tz)} time with ${teacher.name}` }).slice(-100);
-          Object.assign(lead, { stage: 'confirmed', follow: start.slice(0, 10), updated: now, student: id, email: lead.email || email, trial: { start, teacher, minutes } });
+          lead.history = (lead.history || []).concat({ at: now, by, ...(lead.stage !== 'trial' ? { from: lead.stage, to: 'trial' } : {}), note: `Trial booked: ${whenIn(start, A.tz, 'en-GB')} ${cityOf(A.tz)} time with ${teacher.name}` }).slice(-100);
+          Object.assign(lead, { stage: 'trial', follow: start.slice(0, 10), updated: now, student: id, email: lead.email || email, trial: { start, teacher, minutes } });
           await store.setJSON(`leads/${lead.id}`, lead);
         }
       }
@@ -921,7 +923,8 @@ export default async (req) => {
         const list = await read(id, 'payments');
         const mine = new Set(Array.from({ length: lengthOf(P) }, (_, i) => addMonth(month, i)));
         if (Object.keys(coverage(pkgs, list)).some(m => mine.has(m))) return fail(409, 'month_taken');
-        payment = { id: uid(), month, pkg: P.id, amount: Math.max(0, Math.round((E.amount === '' || E.amount == null ? +P.price : +E.amount || 0) * 100) / 100), status, note: 'Enrolled' };
+        payment = { id: uid(), month, pkg: P.id, amount: Math.max(0, Math.round((E.amount === '' || E.amount == null ? +P.price : +E.amount || 0) * 100) / 100), status, note: 'Enrolled',
+          ...(status === 'paid' ? { paid: now.slice(0, 10), next: dueAfter(now.slice(0, 10), lengthOf(P)) } : {}) };
         await write(id, 'payments', list.concat(payment).sort((x, y) => y.month.localeCompare(x.month)));
       }
       people[id] = person;
@@ -1064,9 +1067,9 @@ export default async (req) => {
       // the trial lesson marked: its lead moves on by itself (taught → Trial done; no-show → a note and a call today)
       if (l.trial && l.lead && /^[A-Za-z0-9-]{6,64}$/.test(l.lead)) {
         const lk = `leads/${l.lead}`, ld = leadOut(await store.get(lk, { type: 'json' }));
-        if (ld && ['applied', 'reached', 'confirmed', 'waitlist'].includes(ld.stage) && ['taught', 'late'].includes(b.status)) {
+        if (ld && ['applied', 'reached', 'confirmed', 'trial', 'waitlist'].includes(ld.stage) && ['taught', 'late'].includes(b.status)) {
           const at = new Date().toISOString(), by = me.name || me.email;
-          if (b.status === 'taught') { ld.history = (ld.history || []).concat({ at, by, from: ld.stage, to: 'trial', note: 'Trial lesson given' }).slice(-100); ld.stage = 'trial'; }
+          if (b.status === 'taught') { ld.history = (ld.history || []).concat({ at, by, ...(ld.stage !== 'trial' ? { from: ld.stage, to: 'trial' } : {}), note: 'Trial lesson given: send the payment instructions' }).slice(-100); ld.stage = 'trial'; }
           else ld.history = (ld.history || []).concat({ at, by, note: 'Missed the trial lesson' }).slice(-100);
           ld.follow = at.slice(0, 10); ld.updated = at; await store.setJSON(lk, ld);
         }
@@ -1178,7 +1181,8 @@ export default async (req) => {
         if (Object.keys(other).some(m => mine.has(m))) return fail(409, 'month_taken');
       }
       const item = { id: p.id && list.some(x => x.id === p.id) ? p.id : uid(), month: p.month, pkg,
-        amount: Math.max(0, Math.round((+p.amount || 0) * 100) / 100), status: p.status, note: str(p.note, 300) };
+        amount: Math.max(0, Math.round((+p.amount || 0) * 100) / 100), status: p.status, note: str(p.note, 300),
+        paid: /^\d{4}-\d{2}-\d{2}$/.test(p.paid || '') ? p.paid : '', next: /^\d{4}-\d{2}-\d{2}$/.test(p.next || '') ? p.next : '' };
       const next = list.filter(x => x.id !== item.id).concat(item).sort((x, y) => y.month.localeCompare(x.month));
       await write(sid, 'payments', next);
       return json(200, { payments: next });
