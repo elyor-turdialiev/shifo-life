@@ -1405,7 +1405,7 @@
       // Same email or phone as another lead: probably the same person applying twice
       const dupOf = (x, list) => list.some(y => y.id !== x.id && ((x.email && y.email === x.email) || (digitsOf(x.phone).length >= 8 && digitsOf(y.phone) === digitsOf(x.phone))));
       const noteTxt = t => { const m = /^No answer \(attempt (\d+)\)(\. )?/.exec(t || ''); return m ? L(`Javob yoʻq (${m[1]}-urinish)`, `Нет ответа (попытка ${m[1]})`, `No answer (attempt ${m[1]})`) + (m[2] ? '. ' : '') + esc(t.slice(m[0].length)) : esc(t || ''); };
-      let leadsCache = null, leadStage = 'applied', leadGroup = 'all', leadFind = '', leadTrack = 'academy', clubFilter = 'applied', listFilter = { academy: 'applied', group: 'applied', consult: 'applied' };
+      let leadsCache = null, leadStage = 'applied', leadGroup = 'all', leadFind = '', leadTrack = 'academy', clubFilter = 'applied', listFilter = {};
       const getLeads = async () => leadsCache || (leadsCache = (await api('leads')).leads);
       const leadCount = () => document.querySelectorAll('[data-lead-count]').forEach(c => { const n = leadsCache ? leadsCache.filter(x => x.stage === 'applied').length : 0; c.textContent = n; c.hidden = !n; });
       if (isMoney) getLeads().then(leadCount).catch(() => {});
@@ -1496,47 +1496,88 @@
           try { await api('lead-delete', { body: { id: ld.id } }); leadsCache = leadsCache.filter(x => x.id !== ld.id); leadCount(); closeDrawer(); RENDER.leads(v); } catch (err) { leadErr(p, err); }
         });
       };
-      /* Academy and Consultations as a list, in the Speaking Club style: filter chips by step, one row per person, click a row for the full card */
+      /* Every box (Academy, Group classes, Speaking Club, Consultations, Other) is one simple list: pick the box and the step
+         from dropdowns, press the next step, write a note in place. The full card opens from the name, for history and contact buttons. */
+      const BOXES = [['academy', () => 'Shifo Academy'], ['group', () => L('Guruh darslari', 'Групповые занятия', 'Group classes')], ['club', () => 'Speaking Club'], ['consult', () => L('Konsultatsiyalar', 'Консультации', 'Consultations')], ['other', () => L('Boshqa savollar', 'Другие вопросы', 'Other questions')]];
+      const flowOf = k => k === 'club' ? CLUB_FLOW : k === 'consult' ? CONSULT_FLOW : k === 'other' ? OTHER_FLOW : FLOW;
+      const stepOf = (x, k) => { const F = flowOf(k); return F.includes(x.stage) || x.stage === 'lost' ? x.stage : k === 'club' ? clubStage(x) : ['access', 'done'].includes(x.stage) ? F[F.length - 1] : 'reached'; };
+      const optTxt = h => String(h).replace(/<span data-l="(uz|ru|en)">([^<]*)<\/span>/g, (m, l, t) => l === (localStorage.getItem('shifo-lang') || 'uz') ? t : '');
+      /* moving a lead to another box: its interest and format follow, and its step is kept if the new box has it */
+      const boxMove = (x, k) => {
+        const acad = String(x.interest || '').startsWith('academy-') && x.interest !== 'academy-club' ? x.interest : 'academy-general';
+        const fields = k === 'academy' ? { interest: acad, format: 'one' } : k === 'group' ? { interest: acad, format: 'group' } : k === 'club' ? { interest: 'academy-club', format: '' } : k === 'consult' ? { interest: 'abroad' } : { interest: 'other', format: '' };
+        const F = flowOf(k), st = x.stage === 'waitlist' && k !== 'consult' ? 'reached' : x.stage;
+        return { fields, stage: F.includes(st) || st === 'lost' ? st : F.includes('reached') ? 'reached' : 'applied' };
+      };
       const listView = (v, list) => {
-        const k0 = leadTrack, FL = k0 === 'consult' ? CONSULT_FLOW : FLOW; trackNow = k0 === 'group' ? 'academy' : k0;
-        const today = todayKey(), fq = leadFind.toLowerCase(), cur = listFilter[k0];
-        const stOf = x => FL.includes(x.stage) || x.stage === 'lost' ? x.stage : ['access', 'done'].includes(x.stage) ? 'scheduled' : 'reached';
+        const k0 = leadTrack, FL = flowOf(k0); trackNow = k0 === 'group' ? 'academy' : k0;
+        const today = todayKey(), fq = leadFind.toLowerCase();
+        if (!listFilter[k0] || (listFilter[k0] !== 'lost' && !FL.includes(listFilter[k0]))) listFilter[k0] = 'applied';
+        const cur = listFilter[k0];
         const all = list.filter(x => trackOf(x) === k0 && (!fq || `${x.name} ${x.phone} ${x.email || ''} ${x.telegram || ''} ${x.message || ''}`.toLowerCase().includes(fq)));
-        const inF = (x, f) => f === 'open' ? !['lost', 'scheduled'].includes(stOf(x)) : stOf(x) === f;
-        const cnt = f => all.filter(x => inF(x, f)).length;
+        const cnt = f => all.filter(x => stepOf(x, k0) === f).length;
         const since = x => { const h = (x.history || []).slice().reverse().find(e => e.to === 'waitlist'); return h ? h.at : x.updated || x.at; };
-        const rows = all.filter(x => inF(x, cur)).sort(cur === 'waitlist' ? (a, b) => since(a).localeCompare(since(b))
-          : (a, b) => FL.indexOf(stOf(a)) - FL.indexOf(stOf(b)) || (a.follow || '9').localeCompare(b.follow || '9') || b.at.localeCompare(a.at));
-        const due = all.filter(x => !['scheduled', 'lost'].includes(stOf(x)) && x.follow && x.follow <= today).length;
-        const tagOf = k => `<span class="tag ${k === 'applied' ? 'rose' : k === 'lost' ? 'grey' : k === 'scheduled' ? 'ok' : 'blue'}">${STG[k].t()}</span>`;
-        const when = x => x.trial && stOf(x) === 'trial' ? `<br><small class="muted">${L('Sinov', 'Пробный', 'Trial')}: ${dayFmt(new Date(x.trial.start))}, ${timeFmt(new Date(x.trial.start))}${x.trial.teacher ? ' · ' + esc(tnm(x.trial.teacher)) : ''}</small>`
-          : x.consult && stOf(x) === 'scheduled' ? `<br><small class="muted">${dayFmt(inTz(x.consult.start, x.consult.tz || 'Asia/Tashkent'))}, ${timeFmt(inTz(x.consult.start, x.consult.tz || 'Asia/Tashkent'))}</small>`
-          : stOf(x) === 'waitlist' ? `<br><small class="muted">${L('Navbatda', 'В очереди с', 'Waiting since')} ${dayFmt(new Date(since(x)))}</small>` : '';
-        const folTag = d => d ? `<span class="${d < today ? 'tag bad' : d === today ? 'tag warn' : ''}">${dayFmt(new Date(d + 'T12:00:00'))}</span>` : '<span class="muted">—</span>';
-        const chips = FL.map(k => [k, STG[k].t()]).concat([['lost', STG.lost.t()]]);
-        const empty = k0 === 'group' ? L('Guruh darslariga ariza hali yoʻq.', 'Заявок на групповые занятия пока нет.', 'No group class applicants yet.') : k0 === 'consult' ? L('Konsultatsiya arizalari hali yoʻq.', 'Заявок на консультацию пока нет.', 'No consultation applicants yet.') : L('Academy arizalari hali yoʻq.', 'Заявок в Academy пока нет.', 'No Academy applicants yet.');
+        const rows = all.filter(x => stepOf(x, k0) === cur).sort(cur === 'waitlist' ? (a, b) => since(a).localeCompare(since(b)) : (a, b) => (a.follow || '9').localeCompare(b.follow || '9') || b.at.localeCompare(a.at));
+        const due = all.filter(x => !['scheduled', 'lost'].includes(stepOf(x, k0)) && x.follow && x.follow <= today).length;
+        const nextTxt = k => '→ ' + STG[k].t();
+        const row = x => {
+          const st = stepOf(x, k0), i = FL.indexOf(st), nx = st === 'lost' || st === 'waitlist' ? null : FL[i + 1] || null;
+          const sub = [k0 === 'club' ? '' : esc((SUB[x.interest] || interestTxt(x.interest)).replace(/^Academy · /, '')), dayFmt(new Date(x.at))].filter(Boolean).join(' · ');
+          const isPay = k0 === 'club' && st === 'paid';
+          const when = x.trial && st === 'trial' ? `<small class="muted lr-when">${dayFmt(new Date(x.trial.start))}, ${timeFmt(new Date(x.trial.start))}${x.trial.teacher ? ' · ' + esc(tnm(x.trial.teacher)) : ''}</small>` : '';
+          return `<tr data-row="${esc(x.id)}">
+            <td><button type="button" class="lr-name" data-open="${esc(x.id)}">${esc(x.name || '—')}</button>${x.attempts ? ` <span class="tag warn">${x.attempts} ${L('urinish', 'попыт.', x.attempts === 1 ? 'attempt' : 'attempts')}</span>` : ''}${dupOf(x, list) ? ` <span class="tag grey">${L('Takror?', 'Дубль?', 'Duplicate?')}</span>` : ''}<br><small class="muted">${sub}</small></td>
+            <td>${x.phone ? `<a href="tel:${esc(String(x.phone).replace(/[^\d+]/g, ''))}">${esc(x.phone)}</a>` : esc(x.email || '—')}${x.contact ? `<br><small class="muted">${esc(REACH[x.contact] || x.contact)}</small>` : ''}</td>
+            <td><select class="lr-sel" data-box aria-label="${T('Boʻlim', 'Раздел', 'Section')}">${BOXES.map(([k, t]) => `<option value="${k}"${k === k0 ? ' selected' : ''}>${optTxt(t())}</option>`).join('')}</select></td>
+            <td><select class="lr-sel" data-step aria-label="${T('Bosqich', 'Этап', 'Step')}">${FL.concat(['lost']).map(k => `<option value="${k}"${k === st ? ' selected' : ''}>${optTxt(STG[k].t())}</option>`).join('')}</select>${when}${nx ? `<button type="button" class="btn btn-p btn-sm lr-next" data-next="${nx}" title="${T('Keyingi bosqich', 'Следующий этап', 'Next step')}">${nextTxt(nx)}</button>` : ''}</td>
+            <td>${st === 'lost' || (st === 'scheduled' && k0 !== 'consult') ? '<span class="muted">—</span>' : `<input type="date" class="lr-date${!isPay && x.follow && x.follow <= today ? ' due' : ''}" ${isPay ? 'data-pay' : 'data-follow'} value="${esc(isPay ? x.nextPay || '' : x.follow || '')}" aria-label="${isPay ? T('Keyingi toʻlov', 'Следующая оплата', 'Next payment') : T('Qayta aloqa', 'Связаться', 'Follow up')}">`}</td>
+            <td class="lr-note"><span class="lr-ntext">${lastNoteOf(x) || ''}</span><button type="button" class="link" data-note>${I('plus')}${L('Izoh', 'Заметка', 'Note')}</button></td>
+          </tr>`;
+        };
         v.innerHTML = `${trackTabs(list)}${k0 === 'group' ? `<h3 class="track-title">Shifo Life Academy · ${L('Guruh darslari', 'Групповые занятия', 'Group classes')}</h3>` : ''}<div class="lead-tools">
             <input id="lead-find" type="search" placeholder="${T('Ism, telefon yoki email', 'Имя, телефон или email', 'Name, phone or email')}" value="${esc(leadFind)}" aria-label="Search">
             <button type="button" class="btn btn-p btn-sm" data-lead-add>${I('plus')}${L('Ariza qoʻshish', 'Добавить заявку', 'Add a lead')}</button>
           </div>
-          <div class="club-filters" role="group" aria-label="${T('Bosqich', 'Этап', 'Step')}">${chips.map(([k, t]) => `<button type="button" class="chip-btn" data-lf="${k}" aria-pressed="${cur === k}">${t} <b>${cnt(k)}</b></button>`).join('')}</div>
+          <div class="club-filters" role="group" aria-label="${T('Bosqich', 'Этап', 'Step')}">${FL.concat(['lost']).map(k => `<button type="button" class="chip-btn" data-lf="${k}" aria-pressed="${cur === k}">${STG[k].t()} <b>${cnt(k)}</b></button>`).join('')}</div>
           ${due ? `<p class="club-due"><span class="tag bad">${I('clock')}${L(`Bugun ${due} ta qayta aloqa`, `Связаться сегодня: ${due}`, `${due} to follow up today`)}</span></p>` : ''}
-          ${rows.length ? `<div class="card" style="padding:8px 12px"><div class="tbl-wrap"><table class="tbl club-tbl tbl-cards"><thead><tr><th>${L('Ism', 'Имя', 'Name')}</th><th>${L('Aloqa', 'Связь', 'Contact')}</th><th>${L('Yoʻnalish', 'Направление', 'Interest')}</th><th>${L('Bosqich', 'Этап', 'Step')}</th><th>${L('Qayta aloqa', 'Связаться', 'Follow up')}</th><th>${L('Oxirgi izoh', 'Последняя заметка', 'Latest note')}</th><th>${L('Ariza', 'Заявка', 'Applied')}</th></tr></thead><tbody>
-            ${rows.map(x => `<tr data-list-row="${esc(x.id)}" tabindex="0"><td><b>${esc(x.name || '—')}</b>${dupOf(x, list) ? ` <span class="tag grey">${L('Takror?', 'Дубль?', 'Duplicate?')}</span>` : ''}${x.attempts ? ` <span class="tag warn">${x.attempts} ${L('urinish', 'попыт.', x.attempts === 1 ? 'attempt' : 'attempts')}</span>` : ''}</td><td>${esc(x.phone || x.email || '—')}${x.contact ? `<br><small class="muted">${esc(REACH[x.contact] || x.contact)}</small>` : ''}</td><td>${esc((SUB[x.interest] || interestTxt(x.interest)).replace(/^Academy · /, ''))}${x.format === 'group' ? ` <span class="tag rose">${L('Guruh', 'Группа', 'Group')}</span>` : ''}</td><td>${tagOf(stOf(x))}${when(x)}</td><td>${['scheduled', 'lost'].includes(stOf(x)) ? '<span class="muted">—</span>' : folTag(x.follow)}</td><td class="club-note"><span>${lastNoteOf(x) || '—'}</span></td><td>${dayFmt(new Date(x.at))}</td></tr>`).join('')}
-          </tbody></table></div></div>` : `<div class="card muted">${all.length ? L('Bu yerda hech kim yoʻq.', 'Здесь никого нет.', 'Nobody here.') : empty}</div>`}
-          <p class="note">${k0 === 'consult' ? L('Qatorni bosing: izohlar, toʻlov va konsultatsiyaga yozish shu yerda.', 'Нажмите на строку: заметки, оплата и запись на консультацию там.', 'Click a row for notes, the payment and booking the consultation.') : L('Qatorni bosing: izohlar, sinovga yozish va talaba qilish shu yerda.', 'Нажмите на строку: заметки, запись на пробный и зачисление там.', 'Click a row for notes, booking the trial and enrolling.')}</p>`;
+          ${rows.length ? `<div class="card" style="padding:8px 12px"><div class="tbl-wrap"><table class="tbl lead-rows tbl-cards"><thead><tr><th>${L('Ism', 'Имя', 'Name')}</th><th>${L('Aloqa', 'Связь', 'Contact')}</th><th>${L('Boʻlim', 'Раздел', 'Section')}</th><th>${L('Bosqich', 'Этап', 'Step')}</th><th>${k0 === 'club' ? L('Sana', 'Дата', 'Date') : L('Qayta aloqa', 'Связаться', 'Follow up')}</th><th>${L('Izoh', 'Заметка', 'Note')}</th></tr></thead><tbody>
+            ${rows.map(row).join('')}</tbody></table></div></div>` : `<div class="card muted">${all.length ? L('Bu bosqichda hech kim yoʻq.', 'На этом этапе никого нет.', 'Nobody at this step.') : L('Bu yerda hali ariza yoʻq.', 'Здесь пока нет заявок.', 'No applicants here yet.')}</div>`}
+          <p class="note">${L('Boʻlim va bosqichni roʻyxatdan tanlang. «Qiziqmadi» istalgan bosqichda tanlanadi. Toʻliq karta ism bosilganda ochiladi.', 'Раздел и этап выбирайте из списка. «Не заинтересован» можно выбрать на любом этапе. Полная карточка открывается по имени.', 'Pick the section and the step from the dropdowns. Not interested can be picked at any step. Click a name for the full card.')}</p>`;
         bindTracks(v); cardify(v);
         v.querySelectorAll('[data-lf]').forEach(b => b.addEventListener('click', () => { listFilter[k0] = b.dataset.lf; RENDER.leads(v); }));
         let ft; v.querySelector('#lead-find').addEventListener('input', e => { clearTimeout(ft); ft = setTimeout(() => { leadFind = e.target.value; RENDER.leads(v).then(() => { const f = v.querySelector('#lead-find'); f.focus(); f.setSelectionRange(f.value.length, f.value.length); }); }, 250); });
-        v.querySelectorAll('[data-list-row]').forEach(r => { const go = () => leadDrawer(list.find(x => x.id === r.dataset.listRow), v); r.addEventListener('click', go); r.addEventListener('keydown', e => { if (e.key === 'Enter') go(); }); });
         v.querySelector('[data-lead-add]').addEventListener('click', () => leadAdd(v));
+        const ldOf = el => list.find(x => x.id === el.closest('[data-row]').dataset.row);
+        const saveTo = async (ld, body, msg) => { try { await moveLead(ld, body, v); if (msg) toast(msg); RENDER.leads(v); } catch (err) { toast(errMsg(err)); RENDER.leads(v); } };
+        /* a step that needs details opens its form: trial (teacher and time), enrol (package), consultation (time) */
+        const goStep = (ld, k) => {
+          if (k === 'trial' && isAcademy(ld) && !ld.trial) return trialForm(ld, v);
+          if (k === 'scheduled' && k0 !== 'consult' && k0 !== 'club' && isAcademy(ld)) return enrolForm(ld, v);
+          if (k === 'scheduled' && k0 === 'consult') return consultForm(ld, v);
+          const body = { stage: k };
+          if (k0 === 'club' && k === 'paid' && !ld.nextPay) { const d = new Date(), n = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() + 1); d.setDate(Math.min(n, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); body.nextPay = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+          saveTo(ld, body, `${esc(ld.name)}: ${STG[k].tt()}`);
+        };
+        v.querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', () => { const ld = ldOf(b); (k0 === 'club' ? clubDrawer : leadDrawer)(ld, v); }));
+        v.querySelectorAll('[data-box]').forEach(sel => sel.addEventListener('change', () => { const ld = ldOf(sel), k = sel.value; saveTo(ld, boxMove(ld, k), `${esc(ld.name)} → ${optTxt(BOXES.find(b => b[0] === k)[1]())}`); }));
+        v.querySelectorAll('[data-step]').forEach(sel => sel.addEventListener('change', () => goStep(ldOf(sel), sel.value)));
+        v.querySelectorAll('[data-next]').forEach(b => b.addEventListener('click', () => { b.disabled = true; goStep(ldOf(b), b.dataset.next); }));
+        v.querySelectorAll('[data-follow]').forEach(inp => inp.addEventListener('change', () => saveTo(ldOf(inp), { follow: inp.value }, L('Saqlandi.', 'Сохранено.', 'Saved.'))));
+        v.querySelectorAll('[data-pay]').forEach(inp => inp.addEventListener('change', () => saveTo(ldOf(inp), { nextPay: inp.value }, L('Saqlandi.', 'Сохранено.', 'Saved.'))));
+        v.querySelectorAll('[data-note]').forEach(b => b.addEventListener('click', () => {
+          const td = b.closest('td'), ld = ldOf(b);
+          td.querySelector('[data-note]').hidden = true;
+          td.insertAdjacentHTML('beforeend', `<form class="lr-noteform"><input type="text" maxlength="1000" placeholder="${T('Masalan: javob bermadi, ertaga yana', 'Например: не ответил(а), завтра ещё раз', 'For example: no answer, try again tomorrow')}" aria-label="${T('Izoh', 'Заметка', 'Note')}"><button class="btn btn-p btn-sm" type="submit">${I('check')}</button></form>`);
+          const f = td.querySelector('.lr-noteform'), inp = f.querySelector('input'); inp.focus();
+          f.addEventListener('submit', e => { e.preventDefault(); const t = inp.value.trim(); if (!t) { RENDER.leads(v); return; } saveTo(ld, { note: t }, L('Izoh saqlandi.', 'Заметка сохранена.', 'Note saved.')); });
+          inp.addEventListener('keydown', e => { if (e.key === 'Escape') RENDER.leads(v); });
+        }));
       };
       RENDER.leads = async v => {
         v.innerHTML = loading;
         let list; try { list = await getLeads(); } catch (e) { v.innerHTML = failed(e); return; }
         leadCount();
-        if (leadTrack === 'club') return clubView(v, list);
-        if (['academy', 'group', 'consult'].includes(leadTrack)) return listView(v, list);
+        return listView(v, list);
         trackNow = leadTrack; const FL = leadTrack === 'consult' ? CONSULT_FLOW : leadTrack === 'other' ? OTHER_FLOW : FLOW;
         if (!FL.includes(leadStage) && leadStage !== 'lost') leadStage = 'applied';
         const today = todayKey(), fq = leadFind.toLowerCase();
