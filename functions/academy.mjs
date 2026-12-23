@@ -71,10 +71,10 @@ const DEFAULT_PACKAGES = [
 const ADDED = ['club', 'sat', 'extra-lesson', 'sat-test'];   // packages added after lists were first saved: shown until a list that knows them is saved
 const UNL = -1;
 /* the student funnel: website applications and leads added by hand */
-const STAGES = ['applied', 'reached', 'confirmed', 'trial', 'paid', 'scheduled', 'lost', 'waitlist', 'access'];   // access: Speaking Club only (applied, reached, paid, access granted)   // waitlist: waiting for a consultation slot
+const STAGES = ['applied', 'reached', 'confirmed', 'trial', 'paid', 'scheduled', 'lost', 'waitlist', 'access', 'done'];   // done: other questions answered   // access: Speaking Club only (applied, reached, paid, access granted)   // waitlist: waiting for a consultation slot
 const OLD_STAGE = { new: 'applied', attempt1: 'applied', attempt2: 'applied', attempt3: 'applied', enrolled: 'scheduled' };
 const leadOut = l => l && OLD_STAGE[l.stage] ? { ...l, stage: OLD_STAGE[l.stage], attempts: l.attempts || (+String(l.stage).replace(/\D/g, '') || 0) } : l;
-const CLOSED = ['scheduled', 'lost', 'access'];
+const CLOSED = ['scheduled', 'lost', 'access', 'done'];
 const SOURCES = ['website', 'instagram', 'telegram', 'phone', 'referral', 'other'];
 const addMonth = (m, i) => { const [y, mo] = m.split('-').map(Number), t = y * 12 + (mo - 1) + i; return `${Math.floor(t / 12)}-${String(t % 12 + 1).padStart(2, '0')}`; };
 const lengthOf = P => Math.min(12, Math.max(1, Math.round(+(P && P.months) || 1)));

@@ -884,3 +884,8 @@ picture.p-ph img{width:100%;height:100%;object-fit:cover;display:block}
   .tch{flex-basis:72%}
 }
 @media (prefers-reduced-motion:reduce){.tch-ph img{transition:none}.tch:hover .tch-ph img{transform:none}}
+/* Academy discounts: the saving is the headline */
+.offers .offer-fig{margin:2px 0 6px;color:var(--garnet);line-height:1}
+.offers .offer-fig b{font-size:2.4rem;font-weight:600;letter-spacing:-.02em;color:var(--garnet);display:inline;margin:0}
+
+.offers .offer-fig small{font-size:.95rem;font-weight:500;color:var(--text)}
