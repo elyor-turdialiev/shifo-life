@@ -43,11 +43,25 @@ exports.handler = async (event, context) => {
       const res = await fetch(`${identity.url}/admin/users`, { method: 'POST', headers: { Authorization: `Bearer ${identity.token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password, confirm: true, user_metadata: { full_name: name }, app_metadata: { roles: ['student'].concat(level ? [level] : []) } }) });
       const u = await res.json().catch(() => ({}));
-      if (res.status === 422) return json(409, { error: 'exists' });
+      if (res.status === 422) {                       // a login with this email exists (e.g. from a trial): give it the student role and the level
+        const fr = await fetch(`${identity.url}/admin/users?filter=${encodeURIComponent(email)}&per_page=50`, { headers: { Authorization: `Bearer ${identity.token}` } });
+        const ex = fr.ok ? ((await fr.json()).users || []).find(x => String(x.email || '').toLowerCase() === email) : null;
+        const had = ex ? ((ex.app_metadata && ex.app_metadata.roles) || []).map(r => String(r).toLowerCase()) : [];
+        if (!ex || ['teacher', 'admin', 'ceo', 'manager'].some(r => had.includes(r))) return json(409, { error: 'exists' });
+        const roles2 = [...new Set(had.filter(r => !['b1', 'b2', 'c1'].includes(r)).concat(['student', level]))];
+        const pr = await fetch(`${identity.url}/admin/users/${ex.id}`, { method: 'PUT', headers: { Authorization: `Bearer ${identity.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ app_metadata: { ...(ex.app_metadata || {}), roles: roles2 } }) });
+        if (!pr.ok) return json(502, { error: 'identity_error', status: pr.status });
+        return json(409, { error: 'exists_fixed', level });   // the old password stays: the student uses it, or "Forgot password?"
+      }
       if (!res.ok) return json(502, { error: 'identity_error', status: res.status });
+      const want = ['student', level], got = ((u.app_metadata && u.app_metadata.roles) || []).map(r => String(r).toLowerCase());
+      if (u.id && !want.every(r => got.includes(r))) {   // Identity did not keep the roles on create: set them now
+        await fetch(`${identity.url}/admin/users/${u.id}`, { method: 'PUT', headers: { Authorization: `Bearer ${identity.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ app_metadata: { ...(u.app_metadata || {}), roles: [...new Set(got.concat(want))] } }) }).catch(() => {});
+      }
       try {                                           // keep the level on the student's CRM record too
         connectLambda(event);
-        const st = getStore({ name: 'academy', consistency: 'strong' }), ppl = (await st.get('crm/people', { type: 'json' })) || {};
+        /* default (eventual) consistency: strong reads are not available to this kind of function */
+        const st = getStore({ name: 'academy' }), ppl = (await st.get('crm/people', { type: 'json' })) || {};
         const rec = Object.values(ppl).find(p => p && p.kind !== 'teacher' && p.active !== false && String(p.email || '').trim().toLowerCase() === email);
         if (rec && rec.level !== level) { rec.level = level; await st.setJSON('crm/people', ppl); }
       } catch (e) {}
@@ -57,6 +71,15 @@ exports.handler = async (event, context) => {
 
   /* Fix or remove a login: the CEO and admin only. PUT corrects a login's email or name; DELETE removes a student's login
      (never a teacher's or an admin's). The student's CRM record, lessons and payments stay. */
+  if (event.httpMethod === 'GET' && event.queryStringParameters && event.queryStringParameters.find) {
+    if (!['admin', 'ceo'].some(r => roles.includes(r))) return json(403, { error: 'admin_only' });
+    const e = String(event.queryStringParameters.find).trim().toLowerCase();
+    const fr = await fetch(`${identity.url}/admin/users?filter=${encodeURIComponent(e)}&per_page=50`, { headers: { Authorization: `Bearer ${identity.token}` } });
+    if (!fr.ok) return json(502, { error: 'identity_error', status: fr.status });
+    const found = ((await fr.json()).users || []).filter(x => String(x.email || '').toLowerCase().includes(e))
+      .map(x => ({ id: x.id, email: x.email, name: (x.user_metadata || {}).full_name || '', roles: (x.app_metadata || {}).roles || [], confirmed: !!x.confirmed_at, created: x.created_at, lastLogin: x.last_sign_in_at || null }));
+    return json(200, { users: found });
+  }
   if (event.httpMethod === 'PUT' || event.httpMethod === 'DELETE') {
     if (!['admin', 'ceo'].some(r => roles.includes(r))) return json(403, { error: 'admin_only' });
     let b = {}; try { b = JSON.parse(event.body || '{}'); } catch (e) {}
@@ -75,6 +98,10 @@ exports.handler = async (event, context) => {
       const patch = {};
       if (typeof b.email === 'string') { const e = b.email.trim().toLowerCase(); if (!/^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/.test(e)) return json(400, { error: 'email' }); patch.email = e; patch.confirm = true; }
       if (typeof b.name === 'string' && b.name.trim()) patch.user_metadata = { ...(u.user_metadata || {}), full_name: b.name.trim().slice(0, 100) };
+      if (['b1', 'b2', 'c1'].includes(b.level)) {      // a student login's level (never on a staff login)
+        if (['teacher', 'admin', 'ceo', 'manager'].some(r => ur.includes(r))) return json(403, { error: 'students_only' });
+        patch.app_metadata = { ...(u.app_metadata || {}), roles: [...new Set(ur.filter(r => !['b1', 'b2', 'c1'].includes(r)).concat(['student', b.level]))] };
+      }
       if (!Object.keys(patch).length) return json(400, { error: 'nothing' });
       const res = await fetch(url, { method: 'PUT', headers: H, body: JSON.stringify(patch) });
       const out = await res.json().catch(() => ({}));

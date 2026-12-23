@@ -2160,10 +2160,11 @@
             const tk = await auth.token();
             const res = await fetch('/.netlify/functions/students', { method: 'POST', headers: { Authorization: 'Bearer ' + tk, 'Content-Type': 'application/json' }, body: JSON.stringify({ email: P.email, password: f.password.value, name: P.name, level: f.level.value }) });
             const b = await res.json().catch(() => ({}));
-            if (!res.ok) throw Object.assign(new Error(b.error || res.status), { code: b.error });
+            const fixed = b.error === 'exists_fixed';   // the email already had a login (e.g. from a trial): it now has the student role and level
+            if (!res.ok && !fixed) throw Object.assign(new Error(b.error || res.status), { code: b.error });
             P.level = f.level.value;                  // the server keeps it on the CRM record too
             roster = null; closeDrawer();
-            toast(L('Login yaratildi. Email va parolni talabaga yuboring.', 'Логин создан. Отправьте email и пароль студенту.', 'Login created. Send the student the email and password.'));
+            toast(fixed ? L('Bu email bilan login bor edi: unga talaba darajasi berildi. Talaba eski paroli bilan kiradi yoki “Parolni unutdingizmi?”dan foydalanadi.', 'У этого email уже был логин: ему выдан уровень студента. Студент входит со старым паролем или через «Забыли пароль?».', 'This email already had a login: it now has the student level. The student signs in with their old password or uses “Forgot password?”.') : L('Login yaratildi. Email va parolni talabaga yuboring.', 'Логин создан. Отправьте email и пароль студенту.', 'Login created. Send the student the email and password.'));
             after && after();
           } catch (err) {
             btn.disabled = false;
