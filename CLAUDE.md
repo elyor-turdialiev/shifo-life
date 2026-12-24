@@ -56,10 +56,13 @@ Plain HTML, CSS and JS; no build step. Netlify publishes the repo root as it is.
 - Russian and Uzbek must read naturally, not word for word. Address the reader politely (Siz / вы).
 - Keep the main button names identical across languages and through each flow (see `shifo-brand`).
 
+## Decided by Elio (don't change without asking)
+
+- Fonts keep loading from Google's servers (decided 2026-12-24: no self-hosting).
+- The home page keeps "online, with a doctor" for the Clinic (decided 2026-12-24).
+
 ## Open questions for Elio (don't fix without asking)
 
-- Fonts load from Google's servers; the privacy-first rule says self-host them.
-- The home page says "online, with a doctor" for the Clinic, but the consultations are with a nurse practitioner.
 - There is no README yet.
 
 ## Keep this file current
