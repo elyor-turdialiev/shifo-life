@@ -244,6 +244,9 @@ const CONFIG = {
     const openSheet = a => {
       const card = a.closest('.plan') || (a.dataset.plan === 'club' && document.querySelector('[data-sheet-card]'));   // the phone bar has no plan: the sheet then shows the plan choice
       if (card) pick(aform, 'plan', a.dataset.plan);
+      /* a group card also picks "In a group" and its level, so the lead lands in Group classes with B1 or B2 */
+      pick(aform, 'format', a.dataset.format || 'one');
+      if (aform.elements.level) aform.elements.level.value = a.dataset.level || '';
       sheet.querySelector('[data-sheet-name]').textContent = card ? card.querySelector('h3').textContent : 'Shifo Academy';
       const pr = card && (card.querySelector('.price') || (card.closest('.club-wrap') && card.closest('.club-wrap').querySelector('.price')));
       sheet.querySelector('[data-sheet-price]').textContent = pr ? pr.innerText.replace(/\s+/g, ' ').trim() : '';
@@ -257,7 +260,7 @@ const CONFIG = {
     sheet.addEventListener('click', e => { if (e.target === sheet) sheet.close(); });
     sheet.querySelector('[data-sheet-close]').addEventListener('click', () => sheet.close());
     sheet.querySelector('[data-sheet-change]').addEventListener('click', () => {
-      pick(aform, 'plan', ''); sheet.close();
+      pick(aform, 'plan', ''); if (aform.elements.level) aform.elements.level.value = ''; sheet.close();
       document.getElementById('apply').scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
     document.querySelectorAll('a[data-plan]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); openSheet(a); }));
