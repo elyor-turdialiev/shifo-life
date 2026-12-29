@@ -911,3 +911,6 @@ picture.p-ph img{width:100%;height:100%;object-fit:cover;display:block}
 @media (max-width:960px){.groups{grid-template-columns:1fr;gap:36px}}
 @media (max-width:560px){.groups-cards{grid-template-columns:1fr}.groups-facts{grid-template-columns:1fr}.groups-cards .plan .for{min-height:0}}
 .sec.dark .groups-cards .plan h3{color:var(--ink)}
+.groups-cards.one{grid-template-columns:minmax(0,420px);justify-content:end;align-self:center}
+.groups-cards.one .plan .for{min-height:0}
+@media (max-width:960px){.groups-cards.one{justify-content:stretch;grid-template-columns:1fr}}
